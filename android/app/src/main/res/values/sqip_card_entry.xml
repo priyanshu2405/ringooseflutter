@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Square In-App Payments card form (Android): app colours, Poppins font,
+  red button and title. Overrides the SDK's sqip.Theme.CardEntry; the form's
+  layout and fields stay Square's.
+-->
+<resources>
+    <color name="ringaroos_red">#E2283E</color>
+    <color name="ringaroos_text">#1A1A1A</color>
+    <color name="ringaroos_hint">#AFAFAF</color>
+
+    <style name="sqip.Theme.CardEntry" parent="sqip.Theme.BaseCardEntry">
+        <item name="colorPrimary">@color/ringaroos_red</item>
+        <item name="colorPrimaryDark">@color/ringaroos_red</item>
+        <item name="colorAccent">@color/ringaroos_red</item>
+        <item name="android:fontFamily">@font/poppins_regular</item>
+        <item name="sqipErrorColor">@color/ringaroos_red</item>
+        <item name="sqipActivityTitle">Card Details</item>
+        <item name="sqipSaveButtonText">Continue</item>
+        <item name="editTextStyle">@style/RingaroosCardEditText</item>
+        <item name="buttonStyle">@style/RingaroosCardButton</item>
+    </style>
+
+    <style name="RingaroosCardEditText" parent="@style/sqip_EditText">
+        <item name="android:fontFamily">@font/poppins_regular</item>
+        <item name="android:textColor">@color/ringaroos_text</item>
+        <item name="android:textColorHint">@color/ringaroos_hint</item>
+        <item name="android:backgroundTint">@color/ringaroos_red</item>
+    </style>
+
+    <style name="RingaroosCardButton" parent="@style/sqip_Button.Save">
+        <item name="android:fontFamily">@font/poppins_medium</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:backgroundTint">@color/ringaroos_red</item>
+    </style>
+</resources>

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "185983541603",
+    "project_id": "ringoose-210df",
+    "storage_bucket": "ringoose-210df.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:185983541603:android:0d67704c93ee5bc788f356",
+        "android_client_info": {
+          "package_name": "com.ringaroos.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCUYVWor3p4w-do1L7zODjaWbzXLPQ5fbw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

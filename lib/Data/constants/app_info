@@ -1,0 +1,24 @@
+Enable Push Notifications in Xcode:
+
+Open ios/Runner.xcworkspace in Xcode
+Select the Runner project
+Go to "Signing & Capabilities"
+Click "+ Capability"
+Add "Push Notifications"
+Add "Background Modes" and check:
+
+Remote notifications
+Background fetch
+
+image: DecorationImage(image: AssetImage(Assets.bgUnlockedFeatures),fit: BoxFit.fill)
+
+development url - https://spin-quest-api.notebrains.com/
+
+
+-- for dialog info chai ,
+ list of daily streaks(1,3,7,14,30) and respective rewards (5,15,40,100,250 percentage) with kon day te bonus pabe.
+ message tao customise kore pathate hbe.
+
+ +22,
+
+ Loaded background

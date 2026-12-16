@@ -1,0 +1,54 @@
+# Codemagic: builds the iPhone app on a cloud Mac and uploads it to TestFlight.
+# Setup steps: see TESTFLIGHT.md. Start a build in Codemagic > this app > Start new build
+# > workflow "iOS to TestFlight".
+
+workflows:
+  ios-testflight:
+    name: iOS to TestFlight
+    instance_type: mac_mini_m2        # included in the 500 free minutes a month (personal account)
+    max_build_duration: 60
+    integrations:
+      # The name you give the App Store Connect API key in Codemagic
+      # (Settings > Integrations > Developer Portal). Change it here if you used another name.
+      app_store_connect: Ringaroos ASC
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        # The live App Store app's bundle ID (App Store Connect > App Information).
+        bundle_identifier: app.ringaroos
+    scripts:
+      - name: Check the Firebase file for iPhone push
+        script: |
+          if [ ! -f ios/Runner/GoogleService-Info.plist ]; then
+            echo "ios/Runner/GoogleService-Info.plist is missing: push would be off in this build."
+            echo "Download it from Firebase for the iOS app with bundle ID app.ringaroos."
+            echo "Add it to the repository (it is not a secret) and start the build again."
+            exit 1
+          fi
+          if ! grep -q "<string>app.ringaroos</string>" ios/Runner/GoogleService-Info.plist; then
+            echo "GoogleService-Info.plist is for a different bundle ID; it must be app.ringaroos."
+            exit 1
+          fi
+      - name: Use the signing profiles Codemagic fetched
+        script: xcode-project use-profiles
+      - name: Get packages
+        script: flutter pub get
+      - name: Build the .ipa
+        script: |
+          # The App Store already has version 2.3.0 live, so this must be higher (App Store Connect refuses
+          # 2.3.0 or lower). Raise it again for the next release after this one.
+          # Every TestFlight upload also needs a higher build number; Codemagic's counter goes up by 1 per build.
+          flutter build ipa --release \
+            --build-name=2.4.0 \
+            --build-number=$BUILD_NUMBER \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true    # internal testers get it as soon as Apple finishes processing
