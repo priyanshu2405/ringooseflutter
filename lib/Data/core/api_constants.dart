@@ -19,6 +19,7 @@ class ApiConstants {
   static const String logout = 'logout'; // POST
   static const String account = 'account'; // DELETE (body: password)
   static const String me = 'me'; // GET, PATCH
+  static const String contactNotice = 'me/contact-notice'; // POST
 
   // ========== Email & phone confirmation ==========
   static const String emailVerifyResend = 'email/verify/resend'; // POST

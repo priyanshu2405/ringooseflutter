@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../../Presentation/Authentication/auth_screen.dart';
 import '../../Services/fake_call_coordinator.dart';
@@ -88,8 +89,38 @@ class ApiResponse {
 class ApiFun {
   ApiFun._();
 
+  /// The whole request, reply included (not only until the first byte).
   static const Duration _timeout = Duration(seconds: 30);
   static const Duration _uploadTimeout = Duration(minutes: 2);
+
+  /// Waits before the automatic retries ([_shouldRetry]).
+  static const List<Duration> _retryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 3),
+  ];
+
+  /// One connection pool for the whole app, so each request does not open a
+  /// new secure connection (slow and fragile on mobile data). Connections
+  /// idle longer than the server keeps them open are not reused: reusing one
+  /// the server has closed fails the request.
+  static http.Client _client = _newClient();
+
+  static http.Client _newClient() => IOClient(
+    HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15)
+      ..idleTimeout = const Duration(seconds: 4),
+  );
+
+  /// Tests replace the network.
+  @visibleForTesting
+  static set client(http.Client value) => _client = value;
+
+  @visibleForTesting
+  static void resetClient() => _client = _newClient();
+
+  /// Tests shorten the waits between retries.
+  @visibleForTesting
+  static List<Duration>? retryDelaysForTest;
 
   /// The app's single navigator key (shared with the fake-call coordinator).
   static GlobalKey<NavigatorState> get _navigatorKey =>
@@ -139,22 +170,29 @@ class ApiFun {
     Map<String, List<String>> files = const {},
   }) async {
     const method = '${ApiMethods.post} (multipart)';
-    final request = http.MultipartRequest(ApiMethods.post, _uri(endpoint))
-      ..headers.addAll(_headers(hasJsonBody: false))
-      ..fields.addAll(fields);
     _logRequest(method, endpoint, {...fields, 'files': files});
-    try {
+    Future<http.BaseRequest> build() async {
+      final request = http.MultipartRequest(ApiMethods.post, _uri(endpoint))
+        ..headers.addAll(_headers(hasJsonBody: false))
+        ..fields.addAll(fields);
       for (final entry in files.entries) {
         for (final path in entry.value) {
           request.files.add(await http.MultipartFile.fromPath(entry.key, path));
         }
       }
-      final streamed = await request.send().timeout(_uploadTimeout);
-      final response = await http.Response.fromStream(streamed);
-      return _handleResponse(method, endpoint, response);
-    } catch (e) {
-      return _handleFailure(method, endpoint, e);
+      return request;
     }
+
+    // The upload is safe to send again (the server ignores a repeat), but it
+    // is large: retried once, only when nothing reached the server.
+    return _run(
+      method,
+      endpoint,
+      build,
+      timeout: _uploadTimeout,
+      retryAfterReply: false,
+      maxRetries: 1,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -182,17 +220,99 @@ class ApiFun {
     Map<String, dynamic>? body,
     bool quiet = false,
   }) async {
-    final request = http.Request(method, _uri(endpoint))
-      ..headers.addAll(_headers(hasJsonBody: body != null));
-    if (body != null) request.body = jsonEncode(body);
     _logRequest(method, endpoint, body);
-    try {
-      final streamed = await request.send().timeout(_timeout);
-      final response = await http.Response.fromStream(streamed);
-      return _handleResponse(method, endpoint, response);
-    } catch (e) {
-      return _handleFailure(method, endpoint, e, quiet: quiet);
+    Future<http.BaseRequest> build() async {
+      final request = http.Request(method, _uri(endpoint))
+        ..headers.addAll(_headers(hasJsonBody: body != null));
+      if (body != null) request.body = jsonEncode(body);
+      return request;
     }
+
+    // Reading (GET) is retried after any network failure or a busy server;
+    // anything that changes data only when the request never reached the
+    // server, so it can't happen twice.
+    return _run(
+      method,
+      endpoint,
+      build,
+      timeout: _timeout,
+      retryAfterReply: method == ApiMethods.get,
+      maxRetries: _retryDelays.length,
+      quiet: quiet,
+    );
+  }
+
+  /// Sends the request from [build] (built again for each try) with an
+  /// overall [timeout], retrying per [_shouldRetry].
+  static Future<ApiResponse> _run(
+    String method,
+    String endpoint,
+    Future<http.BaseRequest> Function() build, {
+    required Duration timeout,
+    required bool retryAfterReply,
+    required int maxRetries,
+    bool quiet = false,
+  }) async {
+    final delays = retryDelaysForTest ?? _retryDelays;
+    for (var attempt = 0; ; attempt++) {
+      final canRetry = attempt < maxRetries;
+      try {
+        final request = await build();
+        final response = await _client
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(timeout);
+        if (canRetry && retryAfterReply && _isBusy(response.statusCode)) {
+          debugPrint(
+            '---- API ⟳ $method $endpoint [${response.statusCode}], retrying',
+          );
+          await Future<void>.delayed(delays[attempt % delays.length]);
+          continue;
+        }
+        return _handleResponse(method, endpoint, response);
+      } catch (e) {
+        if (canRetry && _shouldRetry(e, retryAfterReply: retryAfterReply)) {
+          debugPrint('---- API ⟳ $method $endpoint error: $e, retrying');
+          await Future<void>.delayed(delays[attempt % delays.length]);
+          continue;
+        }
+        return _handleFailure(method, endpoint, e, quiet: quiet);
+      }
+    }
+  }
+
+  /// 502 / 503 / 504: the server (or the host in front of it) is busy for
+  /// a moment.
+  static bool _isBusy(int status) =>
+      status == 502 || status == 503 || status == 504;
+
+  /// Whether a failed try is sent again. [retryAfterReply] (reading): any
+  /// network failure or timeout. Otherwise only when the request could not
+  /// have reached the server: the address could not be looked up or the
+  /// connection could not be opened.
+  static bool _shouldRetry(Object error, {required bool retryAfterReply}) {
+    if (retryAfterReply) {
+      return error is SocketException ||
+          error is http.ClientException ||
+          error is TimeoutException ||
+          error is HandshakeException;
+    }
+    return isConnectFailure(error);
+  }
+
+  /// The connection was never made (no network, DNS failure, refused,
+  /// unreachable), so nothing was sent.
+  @visibleForTesting
+  static bool isConnectFailure(Object error) {
+    final text = error.toString().toLowerCase();
+    return text.contains('failed host lookup') ||
+        text.contains('no address associated') ||
+        text.contains('connection refused') ||
+        text.contains('network is unreachable') ||
+        text.contains('connection failed') ||
+        (error is SocketException &&
+            text.contains('connection timed out') &&
+            !text.contains('read'));
   }
 
   /// Debug-only log of the request, e.g.
@@ -266,12 +386,27 @@ class ApiFun {
     bool quiet = false,
   }) {
     debugPrint('---- API ⬅ $method $endpoint error: $error');
-    if (error is SocketException || error is http.ClientException) {
+    // The phone has no network (or can't find the server).
+    if (isConnectFailure(error) &&
+        (error.toString().toLowerCase().contains('host lookup') ||
+            error.toString().toLowerCase().contains('unreachable') ||
+            error.toString().toLowerCase().contains('no address'))) {
       if (!quiet) _showMessage(AppMessages.noInternetTxt);
       return const ApiResponse(
         statusCode: 0,
         code: ApiErrorCodes.noInternet,
         message: AppMessages.noInternetTxt,
+      );
+    }
+    // Online, but the server couldn't be reached or dropped the connection.
+    if (error is SocketException ||
+        error is http.ClientException ||
+        error is HandshakeException) {
+      if (!quiet) _showMessage(AppMessages.serverUnreachableTxt);
+      return const ApiResponse(
+        statusCode: 0,
+        code: ApiErrorCodes.noInternet,
+        message: AppMessages.serverUnreachableTxt,
       );
     }
     if (error is TimeoutException) {

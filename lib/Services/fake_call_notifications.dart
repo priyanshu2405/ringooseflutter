@@ -95,8 +95,11 @@ class FakeCallNotifications {
       response.actionId == actionStopAlarm;
 
   /// `<kind>:<fake call id>`, e.g. `alarm:112`.
-  static String _payload(FakeEventType kind, int? fakeCallId) =>
+  static String payloadFor(FakeEventType kind, int? fakeCallId) =>
       '${kind.apiValue}:${fakeCallId ?? ''}';
+
+  static String _payload(FakeEventType kind, int? fakeCallId) =>
+      payloadFor(kind, fakeCallId);
 
   /// The kind and server id a notification was posted for. Notifications
   /// from older versions (payload `fake_call`) are a call with no id here.
@@ -115,6 +118,13 @@ class FakeCallNotifications {
   /// sound, for the fake event.
   static const String _eventChannelId = 'fake_event_channel_v1';
   static const String _eventChannelName = 'Fake Event';
+
+  /// The event when the app shows its own reminder box (Android, "Display
+  /// over other apps" allowed): the notification only waits in the
+  /// notification shade, without a pop-up or sound, so the reminder is not
+  /// shown twice.
+  static const String _eventQuietChannelId = 'fake_event_quiet_v1';
+  static const String _eventQuietChannelName = 'Fake Event (in shade)';
 
   /// Plan notices, alert results and admin messages. The server's pushes
   /// name the same channel (`FcmPushGateway::ANDROID_CHANNEL`), so they
@@ -173,6 +183,7 @@ class FakeCallNotifications {
     _initialized = true;
     await _createAndroidChannel();
     await _createEventChannel();
+    await _createEventQuietChannel();
     await _createUpdatesChannel();
   }
 
@@ -303,6 +314,20 @@ class FakeCallNotifications {
         importance: Importance.high,
         playSound: true,
         enableVibration: true,
+      ),
+    );
+  }
+
+  Future<void> _createEventQuietChannel() async {
+    await _android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        _eventQuietChannelId,
+        _eventQuietChannelName,
+        description:
+            'The fake event while Ringaroos shows its own reminder on screen',
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
       ),
     );
   }
@@ -480,9 +505,10 @@ class FakeCallNotifications {
     required FakeEventType kind,
     required int? fakeCallId,
     required FakeEventPreset label,
+    bool quietEvent = false,
   }) async {
     final details = kind == FakeEventType.event
-        ? _eventDetails()
+        ? (quietEvent ? _eventQuietDetails() : _eventDetails())
         : await _ringingDetails(kind);
     await _plugin.zonedSchedule(
       id: callId,
@@ -495,16 +521,18 @@ class FakeCallNotifications {
     );
   }
 
-  /// "Notify Now": shows the event reminder at once.
+  /// "Notify Now": shows the event reminder at once. [quiet]: the app shows
+  /// its own reminder box, so the notification only waits in the shade.
   Future<void> showEventNow({
     required int fakeCallId,
     required FakeEventPreset label,
+    bool quiet = false,
   }) async {
     await _plugin.show(
       id: eventNowId,
       title: label.title,
       body: label.body,
-      notificationDetails: _eventDetails(),
+      notificationDetails: quiet ? _eventQuietDetails() : _eventDetails(),
       payload: _payload(FakeEventType.event, fakeCallId),
     );
   }
@@ -591,6 +619,29 @@ class FakeCallNotifications {
   /// iOS decides how long a banner stays (Settings → Notifications →
   /// Ringaroos → Banner Style: Persistent); time-sensitive lets it through
   /// Focus modes.
+  /// The event while the app shows its own reminder box ([quietEvent]):
+  /// in the shade only, no pop-up or sound; tapping or swiping it works as
+  /// usual. Removed after the same time.
+  NotificationDetails _eventQuietDetails() {
+    return const NotificationDetails(
+      android: AndroidNotificationDetails(
+        _eventQuietChannelId,
+        _eventQuietChannelName,
+        channelDescription:
+            'The fake event while Ringaroos shows its own reminder on screen',
+        importance: Importance.low,
+        priority: Priority.low,
+        category: AndroidNotificationCategory.reminder,
+        playSound: false,
+        enableVibration: false,
+        autoCancel: true,
+        timeoutAfter: eventTimeoutMs,
+        dismissIsolate: NotificationDismissedIsolate.background,
+        visibility: NotificationVisibility.public,
+      ),
+    );
+  }
+
   NotificationDetails _eventDetails() {
     return const NotificationDetails(
       android: AndroidNotificationDetails(

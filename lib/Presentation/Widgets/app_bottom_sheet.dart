@@ -42,7 +42,7 @@ class AppBottomSheet extends StatelessWidget {
   ///
   /// [autoCloseAfter]: the sheet closes by itself after this long, as if
   /// the primary button were tapped ([onPrimaryPressed] runs), unless it
-  /// was closed before.
+  /// was closed before. [dismissible] false: only its buttons close it.
   static Future<T?> show<T>({
     required BuildContext context,
     required String title,
@@ -54,11 +54,15 @@ class AppBottomSheet extends StatelessWidget {
     Color? titleColor,
     bool isDarkMode = false,
     Duration? autoCloseAfter,
+    bool dismissible = true,
   }) {
     return showModalBottomSheet<T>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      // Not dismissible: no tap outside, drag or Back; only its buttons.
+      isDismissible: dismissible,
+      enableDrag: dismissible,
       builder: (context) {
         final sheet = AppBottomSheet(
           title: title,
@@ -70,6 +74,7 @@ class AppBottomSheet extends StatelessWidget {
           titleColor: titleColor,
           isDarkMode: isDarkMode,
         );
+        if (!dismissible) return PopScope(canPop: false, child: sheet);
         if (autoCloseAfter == null) return sheet;
         return _AutoClose(
           after: autoCloseAfter,

@@ -6,7 +6,6 @@ import 'package:app_flutter_ringaroos/Presentation/Call/capture_screen.dart';
 import 'package:app_flutter_ringaroos/Presentation/Settings/custom_message_screen.dart';
 import 'package:app_flutter_ringaroos/Presentation/Settings/fake_event_names_screen.dart';
 import 'package:app_flutter_ringaroos/Presentation/Widgets/app_bottom_sheet.dart';
-import 'package:app_flutter_ringaroos/Services/alert_dispatch_tracker.dart';
 import 'package:app_flutter_ringaroos/Services/fake_call_coordinator.dart';
 import 'package:app_flutter_ringaroos/Services/fake_event_names.dart';
 import 'package:app_flutter_ringaroos/Themes/app_theme.dart';
@@ -75,31 +74,6 @@ void main() {
       expect(back.title, 'Dentist');
       expect(back.body, 'In 15 minutes');
       expect(FakeEventNames.decode(null), isNull);
-    });
-  });
-
-  group('alert result reasons', () {
-    test("the server's own reasons are kept without 'Not sent:'", () {
-      expect(
-        AlertDispatchTracker.reasonFor(
-          "Not sent: this contact's phone number has not been confirmed yet.",
-        ),
-        "this contact's phone number has not been confirmed yet.",
-      );
-    });
-
-    test('provider errors are not shown to the user', () {
-      for (final detail in [
-        'Meta WhatsApp error: API access blocked.',
-        'Twilio error: {"code":21211}',
-        'Sms failed: timeout',
-        null,
-      ]) {
-        expect(
-          AlertDispatchTracker.reasonFor(detail),
-          'the message could not be delivered right now.',
-        );
-      }
     });
   });
 

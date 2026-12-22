@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -65,6 +66,13 @@ class FakeCallCoordinator with WidgetsBindingObserver {
   Timer? _onScreenTimer;
   bool _callInProgress = false;
 
+  /// Scheduled calls that already rang in this session.
+  final Set<int> _ranCallIds = {};
+
+  /// Android with "Display over other apps" allowed.
+  Future<bool> _canShowOwnScreen() async =>
+      Platform.isAndroid && await DeviceSettings.canDrawOverlays();
+
   /// The ringing or capture screen is open.
   bool get isCallInProgress => _callInProgress;
 
@@ -87,7 +95,11 @@ class FakeCallCoordinator with WidgetsBindingObserver {
     await HiveService.setScheduledCallKind(
       when == null ? null : kind?.apiValue,
     );
-    if (when == null) await HiveService.setScheduledCallLabel(null);
+    if (when == null) {
+      await HiveService.setScheduledCallLabel(null);
+      // Also removes the event's reminder box.
+      await DeviceSettings.cancelLaunch();
+    }
     scheduledCallAt.value = when;
   }
 
@@ -152,12 +164,28 @@ class FakeCallCoordinator with WidgetsBindingObserver {
     // screen shows the same as the notification.
     final label = FakeEventNames.labelFor(kind, callerName: callerName);
     await HiveService.setScheduledCallLabel(FakeEventNames.encode(label));
+    // Android with "Display over other apps": the call / alarm opens full
+    // screen and the event gets the app's own reminder box, even while the
+    // phone is in use. The notification stays as the fallback (the event's
+    // is then silent, so it isn't shown twice).
+    final ownScreen = await _canShowOwnScreen();
     await _notifications.schedule(
       when: when,
       kind: kind,
       fakeCallId: fakeCallId,
       label: label,
+      quietEvent: ownScreen && kind == FakeEventType.event,
     );
+    if (Platform.isAndroid) {
+      await DeviceSettings.scheduleLaunch(
+        when: when,
+        notificationId: FakeCallNotifications.callId,
+        payload: FakeCallNotifications.payloadFor(kind, fakeCallId),
+        kind: kind.apiValue,
+        title: label.title,
+        body: label.body,
+      );
+    }
     _startOnScreenTimer(when);
   }
 
@@ -223,7 +251,20 @@ class FakeCallCoordinator with WidgetsBindingObserver {
     );
     if (kind == FakeEventType.event) {
       await HiveService.setEventNowLabel(FakeEventNames.encode(label));
-      await _notifications.showEventNow(fakeCallId: fakeCallId, label: label);
+      final ownScreen = await _canShowOwnScreen();
+      await _notifications.showEventNow(
+        fakeCallId: fakeCallId,
+        label: label,
+        quiet: ownScreen,
+      );
+      if (ownScreen) {
+        await DeviceSettings.showEventBanner(
+          notificationId: FakeCallNotifications.eventNowId,
+          payload: FakeCallNotifications.payloadFor(kind, fakeCallId),
+          title: label.title,
+          body: label.body,
+        );
+      }
       // Notify Now: the reminder shows over whatever is on screen, not over
       // Ringaroos (Android; iOS cannot leave the app by itself).
       await DeviceSettings.moveToBackground();
@@ -386,6 +427,7 @@ class FakeCallCoordinator with WidgetsBindingObserver {
         FakeEventNames.labelFor(FakeEventType.event, callerName: '');
     await HiveService.setEventNowLabel(null);
     await _notifications.cancelEventNow();
+    await DeviceSettings.hideEventBanner();
     if (FakeCallNotifications.isDecline(response)) {
       _goHome();
       if (id != null) await declineCall(id);
@@ -414,10 +456,18 @@ class FakeCallCoordinator with WidgetsBindingObserver {
     final (payloadKind, payloadId) = FakeCallNotifications.parsePayload(
       payload,
     );
+    // The same call can reach the app twice (the full-screen launch and the
+    // notification, or the in-app timer): it rings once.
+    if (!stored && payloadId != null && _ranCallIds.contains(payloadId)) {
+      return;
+    }
     final fakeCallId = stored ? HiveService.scheduledCallId : payloadId;
     final kind = stored ? scheduledKind : payloadKind;
     final label = _scheduledLabel(kind);
-    if (fakeCallId != null) await HiveService.rememberFakeCall(fakeCallId);
+    if (fakeCallId != null) {
+      _ranCallIds.add(fakeCallId);
+      await HiveService.rememberFakeCall(fakeCallId);
+    }
     await _setScheduled(null, null);
     await _notifications.cancel();
     await _runCall(

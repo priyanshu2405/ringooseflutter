@@ -131,8 +131,9 @@ class AlertDispatchTracker {
 
   // --- Messages -------------------------------------------------------------
 
-  /// `sent` / `partial`: who was alerted, plus who was not. `failed`: could
-  /// not be sent, plus the reasons the log gives.
+  /// `sent` / `partial`: "Message Sent". `failed`: could not be sent. No
+  /// lists of who was or wasn't reached (client request, Dec 2026): they are
+  /// in the admin's alert log.
   ///
   /// "Message Sent" closes by itself after
   /// [CaptureScreen.messageSentShownFor]. [justSent]: the alert was sent
@@ -140,7 +141,6 @@ class AlertDispatchTracker {
   /// later); then the app also goes to the background.
   Future<void> _showResult(AlertModel alert, {bool justSent = false}) {
     final reached = alert.reachedContacts;
-    final missed = _missedText(alert.missed);
     final monthlyLimit =
         alert.dispatchCode == ApiErrorCodes.monthlyLimitReached;
 
@@ -149,58 +149,24 @@ class AlertDispatchTracker {
         title: 'Monthly Limit Reached',
         message:
             'Your emergency alert could not be sent. '
-            '${ApiResponse.monthlyLimitText()}$missed',
+            '${ApiResponse.monthlyLimitText()}',
       );
     }
     if (alert.isFailed || reached.isEmpty) {
       return _showMessage(
         title: 'Could Not Send',
-        message:
-            'Your emergency alert could not be sent. Please try again.'
-            '$missed',
+        message: 'Your emergency alert could not be sent. Please try again.',
       );
     }
-    // Right after the call it closes by itself (no OK needed) and the app
-    // goes out of sight (Android only; iOS stays on Home).
+    // Only "Message Sent" (client request, Dec 2026): who was or wasn't
+    // reached is in the admin's alert log. Right after the call it closes by
+    // itself and the app goes out of sight (Android only; iOS stays on Home).
     return _showMessage(
       title: 'Message Sent',
-      message:
-          'Your emergency alert was sent to ${_names(reached)}.$missed'
-          '${monthlyLimit ? '\n\n${ApiResponse.monthlyLimitText()}' : ''}',
+      message: '',
       onOk: justSent ? DeviceSettings.moveToBackground : null,
       autoCloseAfter: CaptureScreen.messageSentShownFor,
     );
-  }
-
-  /// "\n\nNot sent:\n• Imdadul 2 (SMS): this contact's phone number has not
-  /// been confirmed yet." ([reasonFor]).
-  static String _missedText(List<AlertDispatchEntry> missed) {
-    if (missed.isEmpty) return '';
-    final lines = missed.map((entry) {
-      final reason = reasonFor(entry.detail);
-      final who = '${entry.contact} (${entry.channelLabel})';
-      return '• ${reason.isEmpty ? who : '$who: $reason'}';
-    });
-    return '\n\nNot sent:\n${lines.join('\n')}';
-  }
-
-  /// Why a contact was not reached, in words for the user. The server's own
-  /// reasons ("Not sent: this contact's phone number has not been confirmed
-  /// yet.") are kept without "Not sent:"; a provider's technical error
-  /// ("Meta WhatsApp error: API access blocked.", "Twilio error: …") is not
-  /// shown — it stays in the admin's alert log.
-  static String reasonFor(String? detail) {
-    final text = (detail ?? '').trim();
-    final notSent = RegExp(r'^Not sent:\s*', caseSensitive: false);
-    if (notSent.hasMatch(text)) return text.replaceFirst(notSent, '').trim();
-    return 'the message could not be delivered right now.';
-  }
-
-  /// "Ann", "Ann and Bob", "Ann, Bob and Cat".
-  static String _names(List<String> names) {
-    if (names.length == 1) return names.first;
-    return '${names.sublist(0, names.length - 1).join(', ')} and '
-        '${names.last}';
   }
 
   Future<void> _showStillSending() {
@@ -224,7 +190,7 @@ class AlertDispatchTracker {
     await AppBottomSheet.show(
       context: context,
       title: title,
-      subtitle: message,
+      subtitle: message.isEmpty ? null : message,
       primaryButtonText: 'OK',
       isDarkMode: HiveService.userProfile?.isDarkTheme ?? false,
       autoCloseAfter: autoCloseAfter,

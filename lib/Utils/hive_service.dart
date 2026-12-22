@@ -37,6 +37,8 @@ class HiveService {
   static const String _keyEventTitleChoice = 'event_title_choice';
   static const String _keyScheduledCallLabel = 'scheduled_call_label';
   static const String _keyEventNowLabel = 'event_now_label';
+  static const String _keyOverlayPromptedAt = 'overlay_prompted_at';
+  static const String _keyContactNoticeAccepted = 'contact_notice_accepted';
 
   static const String _defaultMessage = 'I need urgent help';
 
@@ -110,6 +112,29 @@ class HiveService {
 
   static Future<void> setEventNowLabel(String? value) =>
       _putOrDelete(_keyEventNowLabel, value);
+
+  /// When the user was last asked to allow "Display over other apps".
+  static DateTime? get overlayPromptedAt {
+    final value = _settingsBox?.get(_keyOverlayPromptedAt);
+    return value is int ? DateTime.fromMillisecondsSinceEpoch(value) : null;
+  }
+
+  static Future<void> setOverlayPromptedAt(DateTime value) async {
+    await _settingsBox?.put(
+      _keyOverlayPromptedAt,
+      value.millisecondsSinceEpoch,
+    );
+  }
+
+  /// The user tapped "I understand" on the emergency contacts notice
+  /// (contacts get messages from Ringaroos; Ringaroos isn't responsible for
+  /// their response). Kept on the phone so it is asked once.
+  static bool get contactNoticeAccepted =>
+      _settingsBox?.get(_keyContactNoticeAccepted) == true;
+
+  static Future<void> setContactNoticeAccepted(bool value) async {
+    await _settingsBox?.put(_keyContactNoticeAccepted, value);
+  }
 
   static Future<void> _putOrDelete(String key, String? value) async {
     if (value == null || value.isEmpty) {

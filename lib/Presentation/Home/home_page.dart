@@ -13,6 +13,7 @@ import 'package:app_flutter_ringaroos/Data/core/api_constants.dart';
 import 'package:app_flutter_ringaroos/Data/core/api_functions.dart';
 import 'package:app_flutter_ringaroos/Data/models/user_model.dart';
 import 'package:app_flutter_ringaroos/Services/alert_dispatch_tracker.dart';
+import 'package:app_flutter_ringaroos/Presentation/Widgets/contact_notice_sheet.dart';
 import 'package:app_flutter_ringaroos/Services/call_permission_flow.dart';
 import 'package:app_flutter_ringaroos/Services/device_settings.dart';
 import 'package:app_flutter_ringaroos/Services/fake_call_coordinator.dart';
@@ -118,6 +119,14 @@ class _HomePageState extends State<HomePage> with RouteAware {
       }
       _trackingMinutes = HiveService.trackingMinutes;
     });
+    // Signed up before the emergency contacts notice existed: shown once.
+    if (user != null && ModalRoute.of(context)?.isCurrent == true) {
+      await ContactNoticeSheet.showOnceIfNeeded(
+        context,
+        user,
+        isDarkMode: _isDarkMode,
+      );
+    }
   }
 
   /// e.g. "3:45 PM", or "3:45:20 PM" when the timer is in seconds.

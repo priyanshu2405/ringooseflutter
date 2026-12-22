@@ -79,6 +79,7 @@ class AuthService {
     required String email,
     required String password,
     required bool termsAccepted,
+    bool contactNoticeAccepted = false,
     bool? guardianConsent,
   }) async {
     final response = await ApiFun.post(ApiConstants.register, {
@@ -94,6 +95,7 @@ class AuthService {
       'password_confirmation': password,
       'device_udid': await deviceUdid(),
       'terms_accepted': termsAccepted,
+      if (contactNoticeAccepted) 'contact_notice_accepted': true,
       'guardian_consent': ?guardianConsent,
     });
     return (await _signIn(response), response);
@@ -171,6 +173,12 @@ class AuthService {
       'password': newPassword,
       'password_confirmation': newPassword,
     });
+  }
+
+  /// `POST /me/contact-notice`: the user accepted the emergency contacts
+  /// notice ([ContactNoticeSheet]). Quiet: no "No internet" message.
+  static Future<ApiResponse> acceptContactNotice() {
+    return ApiFun.postQuiet(ApiConstants.contactNotice, const {});
   }
 
   /// `POST /otp/confirm`: confirms the phone with the [code] (five tries per

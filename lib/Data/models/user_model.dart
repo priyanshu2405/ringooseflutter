@@ -34,6 +34,7 @@ class UserModel {
     this.verificationRequired = false,
     this.guardianConsentAt,
     this.termsAcceptedAt,
+    this.contactNoticeAcceptedAt,
     this.subscriptionStatus,
     this.trialEndsAt,
     this.trialEmailsSent = 0,
@@ -93,6 +94,9 @@ class UserModel {
   final bool verificationRequired;
   final DateTime? guardianConsentAt;
   final DateTime? termsAcceptedAt;
+
+  /// When the user accepted the emergency contacts notice; null if not yet.
+  final DateTime? contactNoticeAcceptedAt;
 
   /// `trial`, `paid` or `expired`.
   final String? subscriptionStatus;
@@ -167,6 +171,7 @@ class UserModel {
       verificationRequired: json['verification_required'] == true,
       guardianConsentAt: _date(json['guardian_consent_at']),
       termsAcceptedAt: _date(json['terms_accepted_at']),
+      contactNoticeAcceptedAt: _date(json['contact_notice_accepted_at']),
       subscriptionStatus: _string(json['subscription_status']),
       trialEndsAt: _date(json['trial_ends_at']),
       trialEmailsSent: _int(json['trial_emails_sent']) ?? 0,

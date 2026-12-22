@@ -71,6 +71,45 @@ class MainActivity : FlutterFragmentActivity() {
                         moveTaskToBack(true)
                         result.success(null)
                     }
+                    "canDrawOverlays" -> result.success(FakeCallLauncher.canDrawOverlays(this))
+                    "openOverlaySettings" -> {
+                        openOverlaySettings()
+                        result.success(null)
+                    }
+                    "scheduleLaunch" -> {
+                        FakeCallLauncher.schedule(
+                            applicationContext,
+                            call.argument<Number>("atMillis")?.toLong() ?: 0L,
+                            call.argument<Number>("notificationId")?.toInt() ?: 0,
+                            call.argument<String>("payload") ?: "",
+                            call.argument<String>("kind") ?: "",
+                            call.argument<String>("title") ?: "",
+                            call.argument<String>("body") ?: "",
+                        )
+                        result.success(null)
+                    }
+                    "cancelLaunch" -> {
+                        FakeCallLauncher.cancel(applicationContext)
+                        result.success(null)
+                    }
+                    "hideEventBanner" -> {
+                        EventBanner.hide()
+                        result.success(null)
+                    }
+                    "showEventBanner" -> {
+                        val shown = FakeCallLauncher.canDrawOverlays(this)
+                        if (shown) {
+                            FakeCallLauncher.playNotificationSound(this)
+                            EventBanner.show(
+                                applicationContext,
+                                call.argument<Number>("notificationId")?.toInt() ?: 0,
+                                call.argument<String>("payload") ?: "",
+                                call.argument<String>("title") ?: "",
+                                call.argument<String>("body") ?: "",
+                            )
+                        }
+                        result.success(shown)
+                    }
                     "setShowOverLockScreen" -> {
                         setShowOverLockScreen(call.arguments as? Boolean ?: false)
                         result.success(null)
@@ -164,6 +203,18 @@ class MainActivity : FlutterFragmentActivity() {
             Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
                 .setData(Uri.parse("package:$packageName"))
         )
+    }
+
+    /** "Display over other apps" for Ringaroos (Android 6+). */
+    private fun openOverlaySettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        if (!startSafely(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+        ) {
+            startSafely(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+        }
     }
 
     private fun startSafely(intent: Intent): Boolean {

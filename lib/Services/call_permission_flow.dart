@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../Presentation/Widgets/app_bottom_sheet.dart';
+import '../Utils/hive_service.dart';
 import 'device_settings.dart';
 import 'fake_call_notifications.dart';
 
@@ -46,6 +48,8 @@ class CallPermissionFlow {
       if (!context.mounted) return false;
 
       if (!granted) {
+        // Optional: the call works without it, so carry on.
+        if (step.optional) continue;
         if (!force) return false;
         // Forced: explain it's mandatory, then loop to retry the same step.
         final retry = await _mandatoryDialog(context, step);
@@ -149,8 +153,35 @@ class CallPermissionFlow {
       );
     }
 
+    // "Display over other apps" — Android. Optional: the call / alarm then
+    // opens full screen and the event reminder stays on screen even while
+    // the phone is in use; without it they are notifications, as before.
+    // Asked at most once a day while it is off.
+    if (isAndroid && !await DeviceSettings.canDrawOverlays()) {
+      final asked = HiveService.overlayPromptedAt;
+      if (asked == null ||
+          DateTime.now().difference(asked) >= overlayAskAgainAfter) {
+        steps.add(
+          _PermStep(
+            id: _PermId.overlay,
+            title: 'Show Calls Full Screen',
+            body:
+                'So the fake call and alarm fill the screen, and the event '
+                'reminder stays up, even while you are using your phone: in '
+                'the next screen turn on "Allow display over other apps" '
+                '(or "Appear on top") for Ringaroos, then come back.',
+            opensSettings: true,
+            optional: true,
+          ),
+        );
+      }
+    }
+
     return steps;
   }
+
+  /// How long "Not now" on "Show Calls Full Screen" lasts.
+  static const Duration overlayAskAgainAfter = Duration(days: 1);
 
   // --- Granting -------------------------------------------------------------
 
@@ -167,10 +198,15 @@ class CallPermissionFlow {
       title: step.title,
       subtitle: step.body,
       primaryButtonText: step.opensSettings ? 'Open Settings' : 'Continue',
-      secondaryButtonText: force ? null : 'Not now',
+      secondaryButtonText: force && !step.optional ? null : 'Not now',
       onPrimaryPressed: () => Navigator.of(context).pop(true),
-      onSecondaryPressed: force ? null : () => Navigator.of(context).pop(false),
+      onSecondaryPressed: force && !step.optional
+          ? null
+          : () => Navigator.of(context).pop(false),
     );
+    if (step.id == _PermId.overlay) {
+      await HiveService.setOverlayPromptedAt(DateTime.now());
+    }
     if (proceed != true) return false;
 
     switch (step.id) {
@@ -188,8 +224,32 @@ class CallPermissionFlow {
       case _PermId.fullScreen:
         await DeviceSettings.openFullScreenIntentSettings();
         return DeviceSettings.canUseFullScreenIntent();
+      case _PermId.overlay:
+        // Waits for the user to come back from Settings, so the call is
+        // scheduled with the permission they chose.
+        final back = _waitForResume();
+        await DeviceSettings.openOverlaySettings();
+        await back;
+        return true;
     }
   }
+
+  /// Completes when the app is back in the foreground (at most
+  /// [_settingsWait]).
+  static Future<void> _waitForResume() {
+    final done = Completer<void>();
+    late final AppLifecycleListener listener;
+    listener = AppLifecycleListener(
+      onResume: () {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    return done.future
+        .timeout(_settingsWait, onTimeout: () {})
+        .whenComplete(listener.dispose);
+  }
+
+  static const Duration _settingsWait = Duration(minutes: 3);
 
   static Future<bool?> _mandatoryDialog(BuildContext context, _PermStep step) {
     return AppBottomSheet.show<bool>(
@@ -214,6 +274,7 @@ enum _PermId {
   location,
   exactAlarm,
   fullScreen,
+  overlay,
 }
 
 class _PermStep {
@@ -222,6 +283,7 @@ class _PermStep {
     required this.title,
     required this.body,
     this.opensSettings = false,
+    this.optional = false,
   });
 
   final _PermId id;
@@ -231,4 +293,7 @@ class _PermStep {
   /// Whether granting it means sending the user to a system settings page
   /// (vs. an in-app runtime prompt).
   final bool opensSettings;
+
+  /// Not needed for the call to work: "Not now" carries on.
+  final bool optional;
 }

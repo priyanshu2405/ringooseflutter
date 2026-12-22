@@ -15,7 +15,9 @@ import 'Widgets/terms_agreement.dart';
 import 'login_screen.dart';
 import '../../Services/auth_service.dart';
 import '../../Utils/phone_number_parser.dart';
+import '../../Utils/hive_service.dart';
 import '../Widgets/api_error_sheet.dart';
+import '../Widgets/contact_notice_sheet.dart';
 import '../Widgets/simple_loader.dart';
 import 'verify_account_screen.dart';
 
@@ -81,6 +83,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
     if (!isValid) return;
 
+    // Tell your contacts they'll hear from Ringaroos; Ringaroos isn't
+    // responsible for their response. Sent with the registration.
+    await ContactNoticeSheet.show(context);
+    if (!mounted) return;
+
     setState(() => _isLoading = true);
     final (user, response) = await AuthService.register(
       firstName: _firstNameController.text.trim(),
@@ -94,10 +101,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
       email: _emailController.text.trim(),
       password: _passwordController.text,
       termsAccepted: true,
+      contactNoticeAccepted: true,
       guardianConsent: _needsGuardianConsent ? true : null,
     );
     if (!mounted) return;
     setState(() => _isLoading = false);
+    if (user != null) await HiveService.setContactNoticeAccepted(true);
+    if (!mounted) return;
 
     if (user == null) {
       // 422: e.g. email, phone or this phone's device already used.

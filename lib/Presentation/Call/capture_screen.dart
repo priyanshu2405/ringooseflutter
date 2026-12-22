@@ -252,8 +252,11 @@ class _CaptureScreenState extends State<CaptureScreen> {
   /// enable Reject Call. It closes by itself after [messageSentShownFor]
   /// (or on OK), goes back to Home and sends the app to the background
   /// (Android only; iOS stays on Home). If some contacts were blocked by the plan
-  /// (`upgrade_required: true`), the upgrade is offered instead. If some were
-  /// skipped by the monthly limit (`limit_reached: true`), it says so.
+  /// (`upgrade_required: true`), the upgrade is offered instead.
+  ///
+  /// Only "Message Sent" is shown (client request, Dec 2026): no list of who
+  /// was or wasn't reached, no limit notes. The details are in the admin's
+  /// alert log.
   Future<void> _onSent(ApiResponse response) async {
     setState(() {
       _finished = true;
@@ -262,16 +265,9 @@ class _CaptureScreenState extends State<CaptureScreen> {
 
     final navigator = Navigator.of(context);
     var acknowledged = false;
-    final sentText = response.message.isEmpty
-        ? 'Message sent Successfully'
-        : response.message;
     await AppBottomSheet.show(
       context: context,
       title: 'Message Sent',
-      // Some contacts skipped: this month's limit is used up.
-      subtitle: response.limitReached
-          ? '$sentText\n\n${response.monthlyLimitMessage}'
-          : sentText,
       primaryButtonText: 'OK',
       autoCloseAfter: CaptureScreen.messageSentShownFor,
       onPrimaryPressed: () {
