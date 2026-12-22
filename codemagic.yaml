@@ -1,8 +1,72 @@
 # Codemagic: builds the iPhone app on a cloud Mac and uploads it to TestFlight.
 # Setup steps: see TESTFLIGHT.md. Start a build in Codemagic > this app > Start new build
-# > workflow "iOS to TestFlight".
+# > workflow:
+#   - "iOS to TestFlight": the client's Apple account (bundle ID app.ringaroos, the live app);
+#   - "iOS to TestFlight (own Apple account)": another Apple account, for testing while the
+#     client's account is unavailable. See TESTFLIGHT-OWN-ACCOUNT.md.
 
 workflows:
+  # Same app on another Apple Developer account (TESTFLIGHT-OWN-ACCOUNT.md). app.ringaroos
+  # belongs to the client's account, so this build gets its own bundle ID, set below in TWO
+  # places (OWN_BUNDLE_ID and ios_signing), and its own Firebase file
+  # ios/Runner/GoogleService-Info-own.plist. The project itself is not changed.
+  ios-testflight-own:
+    name: iOS to TestFlight (own Apple account)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      # The App Store Connect API key of YOUR Apple account, added in Codemagic under this name.
+      app_store_connect: Ringaroos Own ASC
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      vars:
+        OWN_BUNDLE_ID: com.ringaroos.app        # change here AND below if Apple says it's taken
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ringaroos.app    # the same as OWN_BUNDLE_ID
+    scripts:
+      - name: Use this account's bundle ID and Firebase file
+        script: |
+          set -e
+          PLIST=ios/Runner/GoogleService-Info-own.plist
+          if [ ! -f "$PLIST" ]; then
+            echo "$PLIST is missing. In Firebase (project ringoose-210df) add an iOS app with bundle ID"
+            echo "$OWN_BUNDLE_ID, download its GoogleService-Info.plist, rename it to"
+            echo "GoogleService-Info-own.plist, put it in ios/Runner/ and push. See TESTFLIGHT-OWN-ACCOUNT.md."
+            exit 1
+          fi
+          if ! grep -q "<string>$OWN_BUNDLE_ID</string>" "$PLIST"; then
+            echo "$PLIST is for a different bundle ID; it must be $OWN_BUNDLE_ID."
+            exit 1
+          fi
+          cp "$PLIST" ios/Runner/GoogleService-Info.plist
+          # Only in this build's copy of the project: app.ringaroos -> OWN_BUNDLE_ID.
+          sed -i '' \
+            -e "s/PRODUCT_BUNDLE_IDENTIFIER = app\.ringaroos\.RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = $OWN_BUNDLE_ID.RunnerTests;/" \
+            -e "s/PRODUCT_BUNDLE_IDENTIFIER = app\.ringaroos;/PRODUCT_BUNDLE_IDENTIFIER = $OWN_BUNDLE_ID;/" \
+            ios/Runner.xcodeproj/project.pbxproj
+          grep -c "PRODUCT_BUNDLE_IDENTIFIER = $OWN_BUNDLE_ID;" ios/Runner.xcodeproj/project.pbxproj
+      - name: Use the signing profiles Codemagic fetched
+        script: xcode-project use-profiles
+      - name: Get packages
+        script: flutter pub get
+      - name: Build the .ipa
+        script: |
+          # A new app in this account: any version works. The build number goes up by 1 per build.
+          flutter build ipa --release \
+            --build-name=2.4.0 \
+            --build-number=$BUILD_NUMBER \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
   ios-testflight:
     name: iOS to TestFlight
     instance_type: mac_mini_m2        # included in the 500 free minutes a month (personal account)
