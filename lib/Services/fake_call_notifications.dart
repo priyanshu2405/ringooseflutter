@@ -111,12 +111,21 @@ class FakeCallNotifications {
 
   // Bump the suffix whenever the channel's sound/importance change: Android
   // ignores edits to an existing channel, so a new id forces a fresh one.
-  static const String _channelId = 'fake_call_channel_v4';
+  // v5: on the alarm volume, so it rings like an alarm clock even when the
+  // phone is on silent or vibrate (v4 used the ringtone volume).
+  static const String _channelId = 'fake_call_channel_v5';
+
+  /// Channels of older versions, removed at start-up.
+  static const List<String> _oldChannelIds = [
+    'fake_call_channel_v4',
+    'fake_event_channel_v1',
+  ];
   static const String _channelName = 'Fake Call';
 
   /// Normal importance-high channel with the phone's default notification
   /// sound, for the fake event.
-  static const String _eventChannelId = 'fake_event_channel_v1';
+  // v2: on the alarm volume (v1 used the notification volume).
+  static const String _eventChannelId = 'fake_event_channel_v2';
   static const String _eventChannelName = 'Fake Event';
 
   /// The event when the app shows its own reminder box (Android, "Display
@@ -183,6 +192,7 @@ class FakeCallNotifications {
     _initialized = true;
     await _createAndroidChannel();
     await _createEventChannel();
+    await _deleteOldChannels();
     await _createEventQuietChannel();
     await _createUpdatesChannel();
   }
@@ -297,14 +307,14 @@ class FakeCallNotifications {
         importance: Importance.max,
         playSound: true,
         sound: _ringtone,
-        audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
         enableVibration: true,
       ),
     );
   }
 
-  /// The fake event's channel: a normal reminder that pops up with the
-  /// phone's default notification sound.
+  /// The fake event's channel: a reminder with the phone's default
+  /// notification sound, on the alarm volume (heard on silent too).
   Future<void> _createEventChannel() async {
     await _android?.createNotificationChannel(
       const AndroidNotificationChannel(
@@ -313,9 +323,28 @@ class FakeCallNotifications {
         description: 'Shows the reminder for a fake event',
         importance: Importance.high,
         playSound: true,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
         enableVibration: true,
       ),
     );
+  }
+
+  /// Removes the channels of older versions ([_oldChannelIds] and their
+  /// ringtone channels), so Settings → Notifications lists only current ones.
+  Future<void> _deleteOldChannels() async {
+    final android = _android;
+    if (android == null) return;
+    try {
+      final channels = await android.getNotificationChannels() ?? const [];
+      for (final channel in channels) {
+        final old = _oldChannelIds.any(
+          (id) => channel.id == id || channel.id.startsWith('${id}_'),
+        );
+        if (old) await android.deleteNotificationChannel(channelId: channel.id);
+      }
+    } catch (e) {
+      debugPrint('FakeCallNotifications: removing old channels failed: $e');
+    }
   }
 
   Future<void> _createEventQuietChannel() async {
@@ -402,7 +431,7 @@ class FakeCallNotifications {
           importance: Importance.max,
           playSound: true,
           sound: sound,
-          audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
           enableVibration: true,
         ),
       );
@@ -565,7 +594,7 @@ class FakeCallNotifications {
         autoCancel: false,
         playSound: true,
         sound: sound,
-        audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
         additionalFlags: Int32List.fromList(const [_flagInsistent]),
         timeoutAfter: _ringTimeoutMs,
         visibility: NotificationVisibility.public,
@@ -653,6 +682,7 @@ class FakeCallNotifications {
         category: AndroidNotificationCategory.reminder,
         fullScreenIntent: true,
         playSound: true,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
         autoCancel: true,
         timeoutAfter: eventTimeoutMs,
         // A swipe declines it, like the call.

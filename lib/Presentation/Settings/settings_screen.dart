@@ -1,4 +1,7 @@
 import 'package:app_flutter_ringaroos/Presentation/Settings/paid_plan_screen.dart';
+import 'dart:io';
+
+import 'package:app_flutter_ringaroos/Services/device_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:app_flutter_ringaroos/Themes/app_color.dart';
@@ -200,6 +203,7 @@ class SettingsScreen extends StatelessWidget {
                   );
                 },
               ),
+              if (Platform.isAndroid) _FullScreenTile(isDarkMode: isDarkMode),
               AppSettingsTile(
                 icon: Icons.event_note_outlined,
                 title: 'Alarm & Event Names',
@@ -400,6 +404,61 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Settings → "Show Calls Full Screen" (Android): whether "Display over other
+/// apps" is on, so the fake call / alarm opens full screen and the event
+/// reminder stays on screen even while the phone is in use. Tapping opens
+/// the switch; the On/Off updates when the user comes back.
+class _FullScreenTile extends StatefulWidget {
+  const _FullScreenTile({required this.isDarkMode});
+
+  final bool isDarkMode;
+
+  @override
+  State<_FullScreenTile> createState() => _FullScreenTileState();
+}
+
+class _FullScreenTileState extends State<_FullScreenTile> {
+  bool? _on;
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: _refresh,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final on = await DeviceSettings.canDrawOverlays();
+    if (mounted) setState(() => _on = on);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = _on;
+    return AppSettingsTile(
+      icon: Icons.fullscreen,
+      title: 'Show Calls Full Screen',
+      subtitle: on == false
+          ? 'Off: calls and reminders are small pop-ups while the phone is '
+                'in use. Tap to turn on "Display over other apps".'
+          : null,
+      trailingText: on == null ? null : (on ? 'On' : 'Off'),
+      trailingTextColor: on == false ? AppColor.primary : null,
+      isDarkMode: widget.isDarkMode,
+      onTap: DeviceSettings.openOverlaySettings,
     );
   }
 }

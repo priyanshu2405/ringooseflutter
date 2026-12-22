@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
@@ -174,11 +175,22 @@ object FakeCallLauncher {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-    /** The phone's notification sound, once (the event's notification is silent). */
+    /**
+     * The phone's notification sound, once, on the alarm volume, so it is heard
+     * on silent / vibrate too, like an alarm clock (the event's notification
+     * is silent when the reminder box is shown).
+     */
     fun playNotificationSound(context: Context) {
         try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
-            RingtoneManager.getRingtone(context.applicationContext, uri)?.play()
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: return
+            val ringtone = RingtoneManager.getRingtone(context.applicationContext, uri) ?: return
+            ringtone.audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            ringtone.play()
         } catch (e: Exception) {
             Log.w(TAG, "could not play the sound: $e")
         }
