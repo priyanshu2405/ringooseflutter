@@ -181,6 +181,7 @@
 				38BBD560347D44C1F05515AA /* Copy GoogleService-Info.plist */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
+				44B36EF76CC4C4151BB21259 /* Square In-App Payments setup */,
 			);
 			buildRules = (
 			);
@@ -307,6 +308,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "PLIST=\"${PROJECT_DIR}/Runner/GoogleService-Info.plist\"\nif [ -f \"$PLIST\" ]; then\n  cp \"$PLIST\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\nelse\n  echo \"warning: Runner/GoogleService-Info.plist not found - building without Firebase push.\"\nfi\n";
+		};
+		44B36EF76CC4C4151BB21259 /* Square In-App Payments setup */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Square In-App Payments setup";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Square In-App Payments SDK: required by Square (plugin doc get-started.md, step 2).\n# Its frameworks ship with frameworks nested inside and a \"setup\" file; App Store\n# Connect refuses those (ITMS 90205 / 90206 / 90035). Square's setup script moves the\n# nested frameworks into the app's Frameworks folder and re-signs them.\nFRAMEWORKS=\"${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\nfor SDK in SquareInAppPaymentsSDK SquareBuyerVerificationSDK; do\n  FW=\"${FRAMEWORKS}/${SDK}.framework\"\n  [ -d \"$FW\" ] || continue\n  if [ -f \"$FW/setup\" ]; then\n    \"$FW/setup\" || echo \"warning: ${SDK} setup script failed; fixing it below\"\n  fi\n  # Safety net, in case the setup script left anything Apple refuses.\n  if [ -d \"$FW/Frameworks\" ]; then\n    for NESTED in \"$FW\"/Frameworks/*.framework; do\n      [ -d \"$NESTED\" ] || continue\n      NAME=$(basename \"$NESTED\")\n      if [ ! -d \"${FRAMEWORKS}/${NAME}\" ]; then\n        cp -R \"$NESTED\" \"${FRAMEWORKS}/${NAME}\"\n        if [ -n \"${EXPANDED_CODE_SIGN_IDENTITY}\" ]; then\n          codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" --preserve-metadata=identifier,entitlements \"${FRAMEWORKS}/${NAME}\"\n        fi\n      fi\n    done\n    rm -rf \"$FW/Frameworks\"\n  fi\n  rm -f \"$FW/setup\"\n  if [ -n \"${EXPANDED_CODE_SIGN_IDENTITY}\" ]; then\n    codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" --preserve-metadata=identifier,entitlements \"$FW\"\n  fi\ndone\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
