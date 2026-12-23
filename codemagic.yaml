@@ -15,7 +15,8 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     integrations:
-      # The App Store Connect API key of YOUR Apple account, added in Codemagic under this name.
+      # The App Store Connect API key of the own Apple account (Jose sanchez team QZQ2VUJVXN, Key ID X5DUM2XVD9), saved in
+      # Codemagic under this name (Settings > Integrations > Developer Portal).
       app_store_connect: Codemagic CI
     environment:
       flutter: stable
@@ -23,6 +24,8 @@ workflows:
       cocoapods: default
       vars:
         OWN_BUNDLE_ID: com.ringaroos.app        # change here AND below if Apple says it's taken
+        OWN_APPLE_ID: "6835741968"              # App Store Connect > the app > App Information > Apple ID
+        OWN_VERSION: 2.4.0
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.ringaroos.app    # the same as OWN_BUNDLE_ID
@@ -56,16 +59,40 @@ workflows:
         script: |
           # A new app in this account: any version works. The build number goes up by 1 per build.
           flutter build ipa --release \
-            --build-name=2.4.0 \
+            --build-name=$OWN_VERSION \
             --build-number=$BUILD_NUMBER \
             --export-options-plist=/Users/builder/export_options.plist
+      - name: Upload to App Store Connect (TestFlight)
+        script: |
+          # Uploaded here with the app's Apple ID and bundle ID given, instead of Codemagic's
+          # publishing step: Apple's upload tool (altool) otherwise reads the bundle ID of the
+          # Square payments SDK inside the app (com.squareup.square-in-app-payments-sdk) and fails
+          # with "Unable to find Apple ID for Bundle ID".
+          set -e
+          for v in APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_PRIVATE_KEY; do
+            if [ -z "${!v}" ]; then
+              echo "$v is not set: check the app_store_connect integration name above."
+              exit 1
+            fi
+          done
+          mkdir -p ~/.appstoreconnect/private_keys
+          KEY_FILE=~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8
+          printf '%s\n' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY_FILE"
+          IPA=$(ls build/ios/ipa/*.ipa | head -1)
+          echo "Uploading $IPA ($OWN_BUNDLE_ID $OWN_VERSION build $BUILD_NUMBER, Apple ID $OWN_APPLE_ID)"
+          xcrun altool --upload-package "$IPA" \
+            --type ios \
+            --apple-id "$OWN_APPLE_ID" \
+            --bundle-id "$OWN_BUNDLE_ID" \
+            --bundle-version "$BUILD_NUMBER" \
+            --bundle-short-version-string "$OWN_VERSION" \
+            --apiKey "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+          rm -f "$KEY_FILE"
+          echo "Uploaded. In App Store Connect > TestFlight it appears after Apple's processing (10-30 min)."
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: true
 
   ios-testflight:
     name: iOS to TestFlight
