@@ -77,7 +77,28 @@ workflows:
           done
           mkdir -p ~/.appstoreconnect/private_keys
           KEY_FILE=~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8
-          printf '%s\n' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY_FILE"
+          # Codemagic may give the key as text, as "@file:<path>" / "@env:<name>", with its line
+          # breaks written as \n, or base64-encoded: turn any of these into a normal .p8 file.
+          KEY="$APP_STORE_CONNECT_PRIVATE_KEY"
+          case "$KEY" in
+            @file:*) KEY="$(cat "${KEY#@file:}")" ;;
+            @env:*)  NAME="${KEY#@env:}"; KEY="${!NAME}" ;;
+          esac
+          if ! printf '%s' "$KEY" | grep -q "BEGIN PRIVATE KEY"; then
+            DECODED="$(printf '%s' "$KEY" | base64 --decode 2>/dev/null || printf '%s' "$KEY" | base64 -D 2>/dev/null || true)"
+            if printf '%s' "$DECODED" | grep -q "BEGIN PRIVATE KEY"; then KEY="$DECODED"; fi
+          fi
+          # printf %b turns a written \n into a real line break (portable, unlike sed on macOS).
+          printf '%b\n' "$KEY" | sed '/^[[:space:]]*$/d' > "$KEY_FILE"
+          if ! grep -q "BEGIN PRIVATE KEY" "$KEY_FILE" || ! grep -q "END PRIVATE KEY" "$KEY_FILE" \
+             || [ "$(wc -l < "$KEY_FILE")" -lt 3 ]; then
+            echo "The App Store Connect key from Codemagic is not a readable .p8 key"
+            echo "($(wc -l < "$KEY_FILE") lines; first line: $(head -1 "$KEY_FILE" | cut -c1-27))."
+            echo "Re-add the key in Codemagic > Settings > Integrations > Developer Portal with the"
+            echo "original AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8 file."
+            exit 1
+          fi
+          echo "Key file ready ($(wc -l < "$KEY_FILE") lines)."
           IPA=$(ls build/ios/ipa/*.ipa | head -1)
           echo "Uploading $IPA ($OWN_BUNDLE_ID $OWN_VERSION build $BUILD_NUMBER, Apple ID $OWN_APPLE_ID)"
           xcrun altool --upload-package "$IPA" \
