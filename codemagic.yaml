@@ -16,7 +16,7 @@ workflows:
     max_build_duration: 60
     integrations:
       # The App Store Connect API key of YOUR Apple account, added in Codemagic under this name.
-      app_store_connect: Ringaroos Own ASC
+      app_store_connect: Codemagic CI
     environment:
       flutter: stable
       xcode: latest
