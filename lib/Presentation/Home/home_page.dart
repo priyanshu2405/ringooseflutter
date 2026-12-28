@@ -25,11 +25,12 @@ import 'package:app_flutter_ringaroos/Services/user_service.dart';
 import 'package:app_flutter_ringaroos/Services/push_service.dart';
 import 'package:app_flutter_ringaroos/Utils/hive_service.dart';
 import 'package:app_flutter_ringaroos/Utils/app_route_observer.dart';
-import 'package:app_flutter_ringaroos/Presentation/Widgets/app_outlined_button.dart';
 
 import 'widgets/fake_event_type_toggle.dart';
 import 'widgets/home_action_button.dart';
 import 'widgets/home_header.dart';
+import 'widgets/home_layout.dart';
+import 'widgets/home_notices.dart';
 import 'widgets/media_toggle.dart';
 import 'widgets/timer_circle.dart';
 
@@ -364,25 +365,8 @@ class _HomePageState extends State<HomePage> with RouteAware {
     }
   }
 
-  bool _ensureNotSharingLiveLocation() {
-    if (LiveLocationService.instance.state.value?.active != true) {
-      return true;
-    }
-    AppBottomSheet.show(
-      context: context,
-      title: 'Live Location Active',
-      subtitle:
-          'You are currently sharing your live location. Tap "Stop sharing" '
-          'first before starting or scheduling a new fake call.',
-      primaryButtonText: 'Ok',
-      isDarkMode: _isDarkMode,
-    );
-    return false;
-  }
-
   /// Call Now / Ring Now / Notify Now.
   Future<void> _onStartNowPressed() async {
-    if (!_ensureNotSharingLiveLocation()) return;
     if (!await _ensurePermissions()) return;
     final kind = _eventType;
     final fakeCallId = await _createCall(kind: kind);
@@ -480,7 +464,6 @@ class _HomePageState extends State<HomePage> with RouteAware {
   }
 
   Future<void> _onSetTimerPressed() async {
-    if (!_ensureNotSharingLiveLocation()) return;
     if (!await _ensurePermissions()) return;
     if (!mounted) return;
 
@@ -588,401 +571,163 @@ class _HomePageState extends State<HomePage> with RouteAware {
       child: Scaffold(
         backgroundColor: bgColor,
         body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  // Top part at the top, live location and Photo / Video at the
-                  // bottom; scrolls when the screen is too short. (No
-                  // IntrinsicHeight: it measured wrapping text too short
-                  // and made the column overflow.)
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          HomeHeader(
-                            isDarkMode: _isDarkMode,
-                            onThemeToggle: _toggleTheme,
-                          ),
-                          SizedBox(height: 1.5.h),
-                          FakeEventTypeToggle(
-                            isDarkMode: _isDarkMode,
-                            selected: _eventType,
-                            onChanged: _onEventTypeChanged,
-                          ),
-                          SizedBox(height: 3.h),
-                          TimerCircle(
-                            isDarkMode: _isDarkMode,
-                            inSeconds: _timerInSeconds,
-                            selectedValue: _selectedTimer,
-                            onChanged: (value) {
-                              setState(() {
-                                _selectedTimer = value;
-                              });
-                            },
-                          ),
-                          SizedBox(height: 4.5.h),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              HomeActionButton(
-                                icon: CupertinoIcons.clock,
-                                label: 'Set ${_eventType.label} Timer',
-                                isDarkMode: _isDarkMode,
-                                onTap: _onSetTimerPressed,
-                              ),
-                              SizedBox(width: 12.w),
-                              HomeActionButton(
-                                icon: _eventType.icon,
-                                label: switch (_eventType) {
-                                  FakeEventType.call => 'Call Now',
-                                  FakeEventType.alarm => 'Ring Now',
-                                  FakeEventType.event => 'Notify Now',
-                                },
-                                isDarkMode: _isDarkMode,
-                                isPrimary: true,
-                                onTap: _onStartNowPressed,
-                              ),
-                            ],
-                          ),
-                          // Only while a scheduled call is pending; hidden once
-                          // it rings or is cancelled.
-                          ValueListenableBuilder<DateTime?>(
-                            valueListenable:
-                                FakeCallCoordinator.instance.scheduledCallAt,
-                            builder: (context, when, _) {
-                              if (when == null ||
-                                  !when.isAfter(DateTime.now())) {
-                                return const SizedBox.shrink();
-                              }
-                              return Padding(
-                                padding: EdgeInsets.only(top: 3.h),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      '${FakeCallCoordinator.instance.scheduledKind.label} '
-                                      'scheduled for ${_formatTime(when)}',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color:
-                                            (_isDarkMode
-                                                    ? AppColor.white
-                                                    : AppColor.black)
-                                                .withValues(alpha: 0.7),
-                                      ),
-                                    ),
-                                    SizedBox(height: 1.h),
-                                    SizedBox(
-                                      width: 70.w,
-                                      child: AppOutlinedButton(
-                                        text:
-                                            'Cancel Scheduled '
-                                            '${FakeCallCoordinator.instance.scheduledKind.label}',
-                                        textColor: AppColor.primary,
-                                        borderColor: AppColor.primary,
-                                        onPressed: _onCancelScheduledCall,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                          // While an answered call's alert is still being sent
-                          // (`async=1`); the result opens as a message.
-                          ValueListenableBuilder<int>(
-                            valueListenable:
-                                AlertDispatchTracker.instance.sendingCount,
-                            builder: (context, count, _) {
-                              if (count == 0) return const SizedBox.shrink();
-                              final color =
-                                  (_isDarkMode
-                                          ? AppColor.white
-                                          : AppColor.black)
-                                      .withValues(alpha: 0.7);
-                              return Padding(
-                                padding: EdgeInsets.only(top: 2.h),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: color,
-                                      ),
-                                    ),
-                                    SizedBox(width: 2.w),
-                                    Text(
-                                      count == 1
-                                          ? 'Sending alert…'
-                                          : 'Sending $count alerts…',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: color,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(height: 2.5.h),
-                          _buildLiveLocationSection(),
-                          SizedBox(height: 3.5.h),
-                          MediaToggle(
-                            isDarkMode: _isDarkMode,
-                            isVideo: _isVideo,
-                            onChanged: _onCaptureModeChanged,
-                          ),
-                          SizedBox(height: 3.h),
-                        ],
-                      ),
-                    ],
+          // Everything on one screen, no scrolling (client, 28 Dec): the
+          // timer circle shrinks to the space left by the rest.
+          child: HomeLayout(
+            top: [
+              HomeHeader(isDarkMode: _isDarkMode, onThemeToggle: _toggleTheme),
+              SizedBox(height: 1.h),
+              FakeEventTypeToggle(
+                isDarkMode: _isDarkMode,
+                selected: _eventType,
+                onChanged: _onEventTypeChanged,
+              ),
+            ],
+            circle: Padding(
+              padding: EdgeInsets.symmetric(vertical: 1.5.h),
+              child: TimerCircle(
+                isDarkMode: _isDarkMode,
+                inSeconds: _timerInSeconds,
+                selectedValue: _selectedTimer,
+                onChanged: (value) {
+                  setState(() {
+                    _selectedTimer = value;
+                  });
+                },
+              ),
+            ),
+            bottom: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  HomeActionButton(
+                    icon: CupertinoIcons.clock,
+                    label: 'Set ${_eventType.label} Timer',
+                    isDarkMode: _isDarkMode,
+                    onTap: _onSetTimerPressed,
                   ),
-                ),
-              );
-            },
+                  SizedBox(width: 12.w),
+                  HomeActionButton(
+                    icon: _eventType.icon,
+                    label: switch (_eventType) {
+                      FakeEventType.call => 'Call Now',
+                      FakeEventType.alarm => 'Ring Now',
+                      FakeEventType.event => 'Notify Now',
+                    },
+                    isDarkMode: _isDarkMode,
+                    isPrimary: true,
+                    onTap: _onStartNowPressed,
+                  ),
+                ],
+              ),
+              ValueListenableBuilder<DateTime?>(
+                valueListenable: FakeCallCoordinator.instance.scheduledCallAt,
+                builder: (context, when, _) {
+                  if (when == null || !when.isAfter(DateTime.now())) {
+                    return const SizedBox.shrink();
+                  }
+                  final kind = FakeCallCoordinator.instance.scheduledKind.label;
+                  return ScheduledNotice(
+                    isDarkMode: _isDarkMode,
+                    text: '$kind scheduled for ${_formatTime(when)}',
+                    cancelTooltip: 'Cancel Scheduled $kind',
+                    onCancel: _onCancelScheduledCall,
+                  );
+                },
+              ),
+              // While an answered call's alert is still being sent
+              // (`async=1`); the result opens as a message.
+              ValueListenableBuilder<int>(
+                valueListenable: AlertDispatchTracker.instance.sendingCount,
+                builder: (context, count, _) {
+                  if (count == 0) return const SizedBox.shrink();
+                  final color = (_isDarkMode ? AppColor.white : AppColor.black)
+                      .withValues(alpha: 0.7);
+                  return Padding(
+                    padding: EdgeInsets.only(top: 2.h),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: color,
+                          ),
+                        ),
+                        SizedBox(width: 2.w),
+                        Text(
+                          count == 1
+                              ? 'Sending alert…'
+                              : 'Sending $count alerts…',
+                          style: TextStyle(fontSize: 13, color: color),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              SizedBox(height: 2.h),
+              _buildLiveLocationSection(),
+              SizedBox(height: 2.h),
+              MediaToggle(
+                isDarkMode: _isDarkMode,
+                isVideo: _isVideo,
+                onChanged: _onCaptureModeChanged,
+              ),
+              SizedBox(height: 2.h),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildDurationPresets(Color textColor) {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: HiveService.trackingMinutePresets.map((minutes) {
-        final selected = _trackingMinutes == minutes;
-        return GestureDetector(
-          onTap: () => _onSelectTrackingMinutes(minutes),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: selected
-                  ? AppColor.primary
-                  : textColor.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              formatTrackingDuration(minutes),
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: selected ? AppColor.white : textColor,
-              ),
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
   Widget _buildLiveLocationSection() {
-    final textColor = _isDarkMode ? AppColor.white : AppColor.black;
-    final subtextColor = textColor.withValues(alpha: 0.65);
-    final cardColor = _isDarkMode
-        ? const Color(0xFF262626)
-        : const Color(0xFFF6F6F6);
-
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 6.w),
-      child: ValueListenableBuilder<LiveTrackingState?>(
-        valueListenable: LiveLocationService.instance.state,
-        builder: (context, tracking, _) {
-          // 1. Active sharing: show ONLY the active banner + Stop sharing.
-          if (tracking != null && tracking.active) {
-            final durationText = formatTrackingDuration(
-              tracking.durationMinutes ?? _trackingMinutes,
-            );
-            final expiresLocal = tracking.expiresAt?.toLocal();
-            final endsAtText = expiresLocal != null
-                ? 'Ends at ${_formatTime(expiresLocal)}'
-                : null;
-
-            return Container(
-              padding: EdgeInsets.symmetric(horizontal: 3.5.w, vertical: 1.2.h),
-              decoration: BoxDecoration(
-                color: AppColor.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: AppColor.primary.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.my_location,
-                    color: AppColor.primary,
-                    size: 18,
-                  ),
-                  SizedBox(width: 2.5.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sharing your location',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: textColor,
-                          ),
-                        ),
-                        SizedBox(height: 0.3.h),
-                        Text(
-                          endsAtText != null
-                              ? 'Sharing for $durationText • $endsAtText'
-                              : 'Sharing for $durationText',
-                          style: TextStyle(fontSize: 12, color: subtextColor),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _isUpdatingTracking ? null : _onStopSharing,
-                    child: _isUpdatingTracking
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColor.primary,
-                            ),
-                          )
-                        : const Text(
-                            'Stop sharing',
-                            style: TextStyle(
-                              color: AppColor.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          // 2. Open alert where user never started live location:
-          //    show card with title, duration presets, and Start sharing button
-          //    (no switch).
-          if (tracking != null && tracking.canStartSharing) {
-            return Container(
-              padding: EdgeInsets.symmetric(horizontal: 3.5.w, vertical: 1.4.h),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: textColor.withValues(alpha: 0.08)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on_outlined,
-                        color: AppColor.primary,
-                        size: 20,
-                      ),
-                      SizedBox(width: 2.5.w),
-                      Expanded(
-                        child: Text(
-                          'Share live location for your previous alert',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: textColor,
-                          ),
-                        ),
-                      ),
-                      // Dismiss: forget the previous alert and show the
-                      // default switch card again.
-                      IconButton(
-                        tooltip: 'Close',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(Icons.close, size: 20, color: textColor),
-                        onPressed: _isUpdatingTracking
-                            ? null
-                            : LiveLocationService.instance.clearAlert,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 1.h),
-                  _buildDurationPresets(textColor),
-                  SizedBox(height: 1.2.h),
-                  SizedBox(
-                    width: double.infinity,
-                    child: AppOutlinedButton(
-                      text: _isUpdatingTracking
-                          ? 'Starting sharing…'
-                          : 'Start sharing',
-                      textColor: AppColor.primary,
-                      borderColor: AppColor.primary,
-                      onPressed: _isUpdatingTracking
-                          ? null
-                          : () => _onStartSharing(tracking.alertId),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          // 3. Default pre-call card: switch + duration presets.
-          return Container(
-            padding: EdgeInsets.symmetric(horizontal: 3.5.w, vertical: 1.h),
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: textColor.withValues(alpha: 0.08)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      color: AppColor.primary,
-                      size: 20,
-                    ),
-                    SizedBox(width: 2.5.w),
-                    Expanded(
-                      child: Text(
-                        'Share my live location with my contacts',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          color: textColor,
-                        ),
-                      ),
-                    ),
-                    Switch.adaptive(
-                      value: _shareLiveLocation,
-                      activeTrackColor: AppColor.primary,
-                      onChanged: _onToggleHomeLiveLocation,
-                    ),
-                  ],
-                ),
-                SizedBox(height: 0.8.h),
-                _buildDurationPresets(textColor),
-              ],
-            ),
+    return ValueListenableBuilder<LiveTrackingState?>(
+      valueListenable: LiveLocationService.instance.state,
+      builder: (context, tracking, _) {
+        // 1. Active sharing: only the banner + Stop sharing.
+        if (tracking != null && tracking.active) {
+          final durationText = formatTrackingDuration(
+            tracking.durationMinutes ?? _trackingMinutes,
           );
-        },
-      ),
+          final expiresLocal = tracking.expiresAt?.toLocal();
+          return LiveLocationCard(
+            isDarkMode: _isDarkMode,
+            mode: LiveLocationCardMode.active,
+            selectedMinutes: _trackingMinutes,
+            onSelectMinutes: _onSelectTrackingMinutes,
+            busy: _isUpdatingTracking,
+            activeDetail: expiresLocal != null
+                ? 'Sharing for $durationText • Ends at ${_formatTime(expiresLocal)}'
+                : 'Sharing for $durationText',
+            onStop: _onStopSharing,
+          );
+        }
+        // 2. Open alert that never shared location: presets + Start sharing.
+        if (tracking != null && tracking.canStartSharing) {
+          return LiveLocationCard(
+            isDarkMode: _isDarkMode,
+            mode: LiveLocationCardMode.startForPreviousAlert,
+            selectedMinutes: _trackingMinutes,
+            onSelectMinutes: _onSelectTrackingMinutes,
+            busy: _isUpdatingTracking,
+            onStart: () => _onStartSharing(tracking.alertId),
+            onClose: LiveLocationService.instance.clearAlert,
+          );
+        }
+        // 3. Default pre-call card: switch + presets.
+        return LiveLocationCard(
+          isDarkMode: _isDarkMode,
+          mode: LiveLocationCardMode.beforeCall,
+          selectedMinutes: _trackingMinutes,
+          onSelectMinutes: _onSelectTrackingMinutes,
+          shareSwitch: _shareLiveLocation,
+          onShareSwitch: _onToggleHomeLiveLocation,
+        );
+      },
     );
   }
 }

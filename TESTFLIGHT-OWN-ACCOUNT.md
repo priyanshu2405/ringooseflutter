@@ -46,7 +46,7 @@ console.firebase.google.com → project **ringoose-210df** → ⚙ **Project set
 
 ## 6. Codemagic
 1. Your name (top left) → **Settings → Integrations → Developer Portal → Connect** (or **Manage keys → Add key**):
-   - **App Store Connect API key name:** exactly **`Ringaroos Own ASC`**
+   - **App Store Connect API key name:** the name used in `codemagic.yaml` (`app_store_connect:`, currently **`Codemagic CI`**, Key ID X5DUM2XVD9)
    - **Issuer ID**, **Key ID**, and the `.p8` from **step 4**
 2. **Applications** → your app → **Switch to YAML configuration**, if it still uses the "Default Workflow".
 3. **Start new build** → branch `master` → workflow **"iOS to TestFlight (own Apple account)"** → Start.

@@ -155,11 +155,37 @@ class LiveLocationService {
     final alertId = (rawId as num?)?.toInt();
     if (alertId == null || alertId <= 0) return;
 
+    final rawTracking = data['tracking'] ?? alertMap?['tracking'];
+    final tracking = rawTracking is Map<String, dynamic>
+        ? LiveTrackingModel.fromJson(rawTracking)
+        : null;
+    final newIsSharing =
+        tracking != null && tracking.active && !tracking.isExpired;
+
+    // A new call while an earlier alert is still sharing (allowed since
+    // Dec 2026). The phone follows one session at a time:
+    //  - the new alert shares too: its contacts get the new link, so the old
+    //    session is ended and this one followed;
+    //  - it doesn't: the earlier sharing simply carries on.
+    final previous = state.value;
+    final previousSharing =
+        previous != null &&
+        previous.active &&
+        !previous.isExpired &&
+        previous.alertId != alertId;
+    if (previousSharing) {
+      if (!newIsSharing) return;
+      await _stopLocationStream();
+      unawaited(
+        ApiFun.deleteQuietly(
+          ApiConstants.alertTracking(previous.alertId),
+        ).then((_) {}, onError: (_) {}),
+      );
+    }
+
     await HiveService.setActiveAlertId(alertId);
 
-    final rawTracking = data['tracking'] ?? alertMap?['tracking'];
-    if (rawTracking is Map<String, dynamic>) {
-      final tracking = LiveTrackingModel.fromJson(rawTracking);
+    if (tracking != null) {
       if (!tracking.active && tracking.status != null) {
         await clearAlert();
         return;

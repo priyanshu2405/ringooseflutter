@@ -111,12 +111,21 @@ class ApiFun {
       ..idleTimeout = const Duration(seconds: 4),
   );
 
+  /// Set by tests: uploads then go through [_client] too.
+  static bool _clientReplaced = false;
+
   /// Tests replace the network.
   @visibleForTesting
-  static set client(http.Client value) => _client = value;
+  static set client(http.Client value) {
+    _client = value;
+    _clientReplaced = true;
+  }
 
   @visibleForTesting
-  static void resetClient() => _client = _newClient();
+  static void resetClient() {
+    _client = _newClient();
+    _clientReplaced = false;
+  }
 
   /// Tests shorten the waits between retries.
   @visibleForTesting
@@ -161,6 +170,10 @@ class ApiFun {
     Map<String, dynamic>? body,
   ]) => _send(ApiMethods.delete, endpoint, body: body);
 
+  /// [delete] in the background: no message on screen if it fails.
+  static Future<ApiResponse> deleteQuietly(String endpoint) =>
+      _send(ApiMethods.delete, endpoint, quiet: true);
+
   /// `multipart/form-data` POST, used by `POST /fake-calls/{id}/answered`.
   /// [files] maps a field name (`photos[]` or `video`) to local file paths;
   /// the same field may repeat, e.g. three `photos[]`.
@@ -183,16 +196,27 @@ class ApiFun {
       return request;
     }
 
-    // The upload is safe to send again (the server ignores a repeat), but it
-    // is large: retried once, only when nothing reached the server.
-    return _run(
-      method,
-      endpoint,
-      build,
-      timeout: _uploadTimeout,
-      retryAfterReply: false,
-      maxRetries: 1,
-    );
+    // Each upload gets a new connection (as before 22 Dec): a pooled one
+    // the server has quietly closed fails a large upload half-way.
+    //
+    // Sent again once after any network failure or time-out, not only when
+    // nothing reached the server: the server never sends an alert twice and
+    // answers a repeat with how sending is going (`already_processed`).
+    final client = _clientReplaced ? _client : _newClient();
+    try {
+      return await _run(
+        method,
+        endpoint,
+        build,
+        timeout: _uploadTimeout,
+        retryAfterReply: true,
+        retryBusy: false,
+        maxRetries: 1,
+        client: client,
+      );
+    } finally {
+      if (!_clientReplaced) client.close();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -251,18 +275,23 @@ class ApiFun {
     required Duration timeout,
     required bool retryAfterReply,
     required int maxRetries,
+    bool retryBusy = true,
     bool quiet = false,
+    http.Client? client,
   }) async {
     final delays = retryDelaysForTest ?? _retryDelays;
     for (var attempt = 0; ; attempt++) {
       final canRetry = attempt < maxRetries;
       try {
         final request = await build();
-        final response = await _client
+        final response = await (client ?? _client)
             .send(request)
             .then(http.Response.fromStream)
             .timeout(timeout);
-        if (canRetry && retryAfterReply && _isBusy(response.statusCode)) {
+        if (canRetry &&
+            retryAfterReply &&
+            retryBusy &&
+            _isBusy(response.statusCode)) {
           debugPrint(
             '---- API ⟳ $method $endpoint [${response.statusCode}], retrying',
           );
