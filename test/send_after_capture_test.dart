@@ -133,6 +133,13 @@ void main() {
       if (await dir.exists()) await dir.delete(recursive: true);
     });
 
+    test('live location is on by default until turned off', () async {
+      await HiveService.setHomeShareLiveLocation(null);
+      expect(HiveService.shareLiveLocation, isTrue);
+      await HiveService.setHomeShareLiveLocation(false);
+      expect(HiveService.shareLiveLocation, isFalse);
+    });
+
     test('without sharing: the earlier sharing carries on', () async {
       await LiveLocationService.instance.handleAnsweredResponse({
         'alert_id': 11,

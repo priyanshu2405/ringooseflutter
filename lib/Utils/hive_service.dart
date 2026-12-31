@@ -411,6 +411,11 @@ class HiveService {
   static bool? get homeShareLiveLocation =>
       _settingsBox?.get(_keyHomeShareLiveLocation) as bool?;
 
+  /// Whether an alert shares live location, so the tracking link goes out in
+  /// the first message. On until the user turns it off (client, Dec 2026:
+  /// location must be in the initial message, not a second one).
+  static bool get shareLiveLocation => homeShareLiveLocation ?? true;
+
   static Future<void> setHomeShareLiveLocation(bool? value) async {
     if (value == null) {
       await _settingsBox?.delete(_keyHomeShareLiveLocation);

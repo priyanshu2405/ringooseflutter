@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:sizer/sizer.dart';
 
@@ -20,8 +21,16 @@ import 'Utils/hive_service.dart';
 /// Screens wrapped in [FixedTheme] ignore it.
 const ThemeMode initialThemeMode = ThemeMode.light;
 
+/// The only orientation the app uses.
+const appOrientations = [DeviceOrientation.portraitUp];
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Portrait only, like the phone's own incoming-call screen (client test
+  // matrix, Dec 2026): turning the phone must not rotate or hide anything,
+  // the capture preview included. The manifest and Info.plist say the same,
+  // so it holds before Flutter starts too.
+  await SystemChrome.setPreferredOrientations(appOrientations);
   await HiveService.init();
   await FakeCallCoordinator.instance.init();
   // Optional: stays off until the Firebase config files are in the app.

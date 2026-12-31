@@ -73,9 +73,7 @@ class EmergencyReportSender {
       return const ApiResponse(statusCode: 0, code: answerCancelled);
     }
 
-    final shareLive =
-        HiveService.homeShareLiveLocation ??
-        HiveService.userProfile?.shareLiveLocation;
+    final shareLive = HiveService.shareLiveLocation;
     final response = await FakeCallService.answerCall(
       id: fakeCallId,
       photoPaths: photoPaths,

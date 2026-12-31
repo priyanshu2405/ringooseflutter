@@ -52,10 +52,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
   late FakeEventType _eventType = FakeEventType.fromApi(
     HiveService.userProfile?.kind,
   );
-  late bool _shareLiveLocation =
-      HiveService.homeShareLiveLocation ??
-      HiveService.userProfile?.shareLiveLocation ??
-      false;
+  late bool _shareLiveLocation = HiveService.shareLiveLocation;
   late int _trackingMinutes = HiveService.trackingMinutes;
   bool _isUpdatingTracking = false;
 
@@ -115,11 +112,15 @@ class _HomePageState extends State<HomePage> with RouteAware {
         _isDarkMode = user.isDarkTheme;
         _isVideo = user.capturesVideo;
         _eventType = FakeEventType.fromApi(user.kind);
-        _shareLiveLocation =
-            HiveService.homeShareLiveLocation ?? user.shareLiveLocation;
+        _shareLiveLocation = HiveService.shareLiveLocation;
       }
       _trackingMinutes = HiveService.trackingMinutes;
     });
+    // Live location is on by default (first message carries the link): save
+    // that once on the account, so Settings and the server agree.
+    if (user != null && HiveService.homeShareLiveLocation == null) {
+      unawaited(_saveDefaultLiveLocation(user.shareLiveLocation));
+    }
     // Signed up before the emergency contacts notice existed: shown once.
     if (user != null && ModalRoute.of(context)?.isCurrent == true) {
       await ContactNoticeSheet.showOnceIfNeeded(
@@ -183,6 +184,11 @@ class _HomePageState extends State<HomePage> with RouteAware {
     );
   }
 
+  Future<void> _saveDefaultLiveLocation(bool onServer) async {
+    await HiveService.setHomeShareLiveLocation(true);
+    if (!onServer) await UserService.updateShareLiveLocation(true);
+  }
+
   Future<void> _onToggleHomeLiveLocation(bool value) async {
     final previous = _shareLiveLocation;
     setState(() => _shareLiveLocation = value);
@@ -199,26 +205,6 @@ class _HomePageState extends State<HomePage> with RouteAware {
   Future<void> _onSelectTrackingMinutes(int minutes) async {
     setState(() => _trackingMinutes = minutes);
     await HiveService.setTrackingMinutes(minutes);
-  }
-
-  Future<void> _onStartSharing(int alertId) async {
-    if (_isUpdatingTracking) return;
-    setState(() => _isUpdatingTracking = true);
-    final error = await LiveLocationService.instance.startForAlert(
-      alertId,
-      minutes: _trackingMinutes,
-    );
-    if (!mounted) return;
-    setState(() => _isUpdatingTracking = false);
-    if (error != null) {
-      AppBottomSheet.show(
-        context: context,
-        title: 'Live Location',
-        subtitle: error,
-        primaryButtonText: 'Ok',
-        isDarkMode: _isDarkMode,
-      );
-    }
   }
 
   Future<void> _onStopSharing() async {
@@ -365,7 +351,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
     }
   }
 
-  /// Call Now / Ring Now / Notify Now.
+  /// Call Now / Alarm Now / Notify Now.
   Future<void> _onStartNowPressed() async {
     if (!await _ensurePermissions()) return;
     final kind = _eventType;
@@ -539,16 +525,26 @@ class _HomePageState extends State<HomePage> with RouteAware {
     await AppBottomSheet.show(
       context: context,
       title: 'Make Sure Your Call Rings',
-      subtitle:
-          'Most phones are ready to go. Some phones block apps by default, '
-          'so the fake call may stay silent or not show when your phone is '
-          'locked.\n\n'
-          'If that happens, tap Open Settings and turn on:\n'
-          '• Notification sound\n'
-          '• Show on Lock screen\n'
-          '• Auto-start / no battery restrictions\n\n'
-          "Can't find an option? It may be under \"Other permissions\", or "
-          "your phone doesn't need it.",
+      subtitle: Platform.isIOS
+          // iPhone: no full-screen calls or reminder box (Apple doesn't
+          // allow them), so the notification settings are what count.
+          ? 'Tap Open Settings, then Notifications, and turn on:\n'
+                '• Allow Notifications\n'
+                '• Lock Screen, Notification Center and Banners\n'
+                '• Banner Style: Persistent (the event reminder then stays '
+                'on screen until you tap it)\n'
+                '• Sounds\n'
+                '• Time Sensitive Notifications, if shown\n\n'
+                'Also allow Ringaroos in any Focus you use.'
+          : 'Most phones are ready to go. Some phones block apps by default, '
+                'so the fake call may stay silent or not show when your phone '
+                'is locked.\n\n'
+                'If that happens, tap Open Settings and turn on:\n'
+                '• Notification sound\n'
+                '• Show on Lock screen\n'
+                '• Auto-start / no battery restrictions\n\n'
+                "Can't find an option? It may be under \"Other permissions\", "
+                "or your phone doesn't need it.",
       primaryButtonText: 'Open Settings',
       secondaryButtonText: 'Got It',
       isDarkMode: _isDarkMode,
@@ -611,7 +607,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                     icon: _eventType.icon,
                     label: switch (_eventType) {
                       FakeEventType.call => 'Call Now',
-                      FakeEventType.alarm => 'Ring Now',
+                      FakeEventType.alarm => 'Alarm Now',
                       FakeEventType.event => 'Notify Now',
                     },
                     isDarkMode: _isDarkMode,
@@ -706,19 +702,10 @@ class _HomePageState extends State<HomePage> with RouteAware {
             onStop: _onStopSharing,
           );
         }
-        // 2. Open alert that never shared location: presets + Start sharing.
-        if (tracking != null && tracking.canStartSharing) {
-          return LiveLocationCard(
-            isDarkMode: _isDarkMode,
-            mode: LiveLocationCardMode.startForPreviousAlert,
-            selectedMinutes: _trackingMinutes,
-            onSelectMinutes: _onSelectTrackingMinutes,
-            busy: _isUpdatingTracking,
-            onStart: () => _onStartSharing(tracking.alertId),
-            onClose: LiveLocationService.instance.clearAlert,
-          );
-        }
-        // 3. Default pre-call card: switch + presets.
+        // 2. Otherwise the switch, always: it decides whether the next alert
+        //    shares, and the link then goes out in that first message. (The
+        //    old "Share live location for your previous alert / Start
+        //    sharing" card hid this switch and sent a second message.)
         return LiveLocationCard(
           isDarkMode: _isDarkMode,
           mode: LiveLocationCardMode.beforeCall,

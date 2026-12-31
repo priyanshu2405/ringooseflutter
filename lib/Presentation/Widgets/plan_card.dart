@@ -24,6 +24,7 @@ class PlanCard extends StatelessWidget {
     this.onPressed,
     this.footer,
     this.isTrial = false,
+    this.savingsPercent,
   });
 
   final String title;
@@ -37,6 +38,9 @@ class PlanCard extends StatelessWidget {
   /// Shown instead of the button, e.g. "Active until …".
   final Widget? footer;
   final bool isTrial;
+
+  /// "SAVE 18%" at the top of the card (Six-Month / Yearly).
+  final int? savingsPercent;
 
   @override
   Widget build(BuildContext context) {
@@ -78,15 +82,24 @@ class PlanCard extends StatelessWidget {
                     Center(
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 2.2.h),
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontFamily,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: AppColor.white,
-                            letterSpacing: 1.2,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontFamily,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: AppColor.white,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                            if (savingsPercent != null) ...[
+                              SizedBox(height: 1.h),
+                              _SavingsBadge(percent: savingsPercent!),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -226,4 +239,32 @@ class _DownTriangleClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+/// White pill in the red header: "SAVE 18%".
+class _SavingsBadge extends StatelessWidget {
+  const _SavingsBadge({required this.percent});
+
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 0.6.h),
+      decoration: BoxDecoration(
+        color: AppColor.white,
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Text(
+        'SAVE $percent%',
+        style: TextStyle(
+          fontFamily: AppTheme.fontFamily,
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: AppColor.primary,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
 }

@@ -33,6 +33,9 @@ class _PaidPlanScreenState extends State<PaidPlanScreen> {
   /// first on the card as on the plan cards ("Up to 200 SMS per month").
   PaidLimits? _paidLimits;
 
+  /// All plans, for the saving against Monthly.
+  List<PlanModel> _plans = const [];
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +53,7 @@ class _PaidPlanScreenState extends State<PaidPlanScreen> {
     setState(() {
       _isLoading = false;
       if (plans?.paidLimits != null) _paidLimits = plans!.paidLimits;
+      if (plans != null) _plans = plans.plans;
       _loadFailed = subscription == null;
       if (subscription != null) _subscription = subscription;
     });
@@ -130,8 +134,10 @@ class _PaidPlanScreenState extends State<PaidPlanScreen> {
                     title: plan.name.toUpperCase(),
                     price: plan.formattedPrice,
                     period: plan.durationLabel,
-                    // The monthly limits first, then the plan's own points.
-                    features: [...?_paidLimits?.features, ...plan.features],
+                    features: plan.cardFeatures(_paidLimits),
+                    savingsPercent: plan.savingsAgainst(
+                      PlanModel.monthlyIn(_plans),
+                    ),
                     isDarkMode: widget.isDarkMode,
                     footer: _PlanStatus(
                       subscription: subscription,

@@ -56,8 +56,25 @@ object EventBanner {
     private var appContext: Context? = null
     private val timeout = Runnable { hide() }
 
-    fun show(context: Context, notificationId: Int, payload: String, title: String, body: String) {
-        handler.post {
+    /**
+     * Shows the box at once and calls [onDone] only when it is on screen.
+     *
+     * From the alarm receiver, [onDone] ends the broadcast. Ending it first
+     * (as before 30 Dec) let Android 14+ freeze the app, which was in the
+     * background, before the box was added or had slid in, so it appeared
+     * only when Ringaroos was next opened (client test: event "with screen
+     * open": "pop-up does not appear"). Once the box is on screen the app
+     * counts as visible and isn't frozen.
+     */
+    fun show(
+        context: Context,
+        notificationId: Int,
+        payload: String,
+        title: String,
+        body: String,
+        onDone: () -> Unit = {},
+    ) {
+        val work = Runnable {
             hide()
             try {
                 val card = build(context, notificationId, payload, title, body)
@@ -74,13 +91,16 @@ object EventBanner {
                 (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(card, params)
                 view = card
                 appContext = context
-                card.translationY = -dp(context, 120).toFloat()
-                card.animate().translationY(0f).setDuration(250).start()
+                // No slide-in: it is in place the moment it is added.
                 handler.postDelayed(timeout, SHOW_FOR_MS)
+                Log.d(TAG, "reminder shown")
             } catch (e: Exception) {
                 Log.w(TAG, "could not show the reminder: $e")
+            } finally {
+                onDone()
             }
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) work.run() else handler.post(work)
     }
 
     fun hide() {

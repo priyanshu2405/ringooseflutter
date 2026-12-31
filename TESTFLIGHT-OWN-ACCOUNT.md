@@ -68,3 +68,13 @@ To make Gordon (or anyone) a tester, choose one:
 - **Both setups:** "iOS to TestFlight" (the client's account, `app.ringaroos`) still works unchanged once the client's account is active.
 - **Push:** the server sends to whichever app registered. Once the tester's iPhone signs in, its push token is saved as usual.
 - **Never commit** the `.p8` files to GitHub. Keep them somewhere safe.
+
+## Optional: time-sensitive event reminders (iPhone)
+
+The fake event reminder is sent as "time-sensitive", so it can show through Focus / Do Not Disturb, the way a real calendar reminder does. Apple only allows that with the **Time Sensitive Notifications** capability. Until it's on, the reminder still shows, but as a normal notification. The build stays exactly as it is until you do these steps:
+
+1. **developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → com.ringaroos.app** → tick **Time Sensitive Notifications** → Save. (No review by Apple.)
+2. **Profiles:** the App Store profile for com.ringaroos.app now shows *Invalid*. Open it → **Edit → Save** (or Generate) to make it again, then in **Codemagic → Teams → Code signing identities → iOS provisioning profiles**, fetch or upload the new one under the same reference name.
+3. In **codemagic.yaml**, set `TIME_SENSITIVE_NOTIFICATIONS: "true"` in the `ios-testflight-own` vars (for Gordon's workflow, add the same variable to its environment), push, and build.
+
+If the build stops with "Provisioning profile … doesn't include the com.apple.developer.usernotifications.time-sensitive entitlement", step 2 wasn't picked up: fetch the profile again, or set the variable back to "false".

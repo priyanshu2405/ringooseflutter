@@ -231,14 +231,15 @@ object FakeCallLauncher {
                 openApp(context, id, payload, onDone)
             } else {
                 wakeScreen(context)
+                // The broadcast ends only once the box is on screen.
                 EventBanner.show(
                     context.applicationContext,
                     id,
                     payload,
                     intent.getStringExtra(EXTRA_TITLE) ?: "",
                     intent.getStringExtra(EXTRA_BODY) ?: "",
+                    onDone,
                 )
-                onDone()
             }
             return
         }

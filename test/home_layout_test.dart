@@ -79,7 +79,7 @@ void main() {
                       SizedBox(width: 12.w),
                       HomeActionButton(
                         icon: Icons.alarm,
-                        label: 'Ring Now',
+                        label: 'Alarm Now',
                         isDarkMode: true,
                         isPrimary: true,
                         onTap: () {},
@@ -204,26 +204,27 @@ void main() {
     expect(circle.width, closeTo(412 * 0.78, 0.5));
   });
 
-  testWidgets('large text (1.3x) on a small phone scrolls rather than cutting off', (
-    tester,
-  ) async {
-    setScreen(
-      tester,
-      const Size(360, 640),
-      const EdgeInsets.only(top: 24),
-      textScale: 1.3,
-    );
-    await tester.pumpWidget(
-      home(scheduled: true, card: LiveLocationCardMode.startForPreviousAlert),
-    );
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-    expect(scrollExtent(tester), greaterThan(0));
-    await tester.dragUntilVisible(
-      find.text('Photo'),
-      find.byType(Scrollable).first,
-      const Offset(0, -200),
-    );
-    expect(tester.getRect(find.text('Photo')).bottom, lessThanOrEqualTo(640));
-  });
+  testWidgets(
+    'large text (1.3x) on a small phone scrolls rather than cutting off',
+    (tester) async {
+      setScreen(
+        tester,
+        const Size(360, 640),
+        const EdgeInsets.only(top: 24),
+        textScale: 1.3,
+      );
+      await tester.pumpWidget(
+        home(scheduled: true, card: LiveLocationCardMode.startForPreviousAlert),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(scrollExtent(tester), greaterThan(0));
+      await tester.dragUntilVisible(
+        find.text('Photo'),
+        find.byType(Scrollable).first,
+        const Offset(0, -200),
+      );
+      expect(tester.getRect(find.text('Photo')).bottom, lessThanOrEqualTo(640));
+    },
+  );
 }

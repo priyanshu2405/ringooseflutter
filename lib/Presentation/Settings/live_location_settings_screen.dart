@@ -24,7 +24,7 @@ class LiveLocationSettingsScreen extends StatefulWidget {
 
 class _LiveLocationSettingsScreenState
     extends State<LiveLocationSettingsScreen> {
-  late bool _shareDefault = HiveService.userProfile?.shareLiveLocation ?? false;
+  late bool _shareDefault = HiveService.shareLiveLocation;
   late int _trackingMinutes = HiveService.trackingMinutes;
   bool _isSaving = false;
 

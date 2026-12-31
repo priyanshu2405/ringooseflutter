@@ -154,8 +154,10 @@ class _SubscriptionPlanViewState extends State<_SubscriptionPlanView> {
           title: plan.name.toUpperCase(),
           price: plan.formattedPrice,
           period: plan.durationLabel,
-          // The monthly limits first, then the plan's own points.
-          features: [...?provider.paidLimits?.features, ...plan.features],
+          features: plan.cardFeatures(provider.paidLimits),
+          savingsPercent: plan.savingsAgainst(
+            PlanModel.monthlyIn(provider.plans),
+          ),
           buttonText: 'SUBSCRIBE',
           onPressed: () => _onSubscribe(plan),
           // A plan that renews, or has more than 3 days left, can't be

@@ -188,6 +188,40 @@ class PlanModel {
   /// dollar sign; prices are in [currency]).
   String get formattedPrice => '\$${price.toStringAsFixed(2)}';
 
+  /// How many months one payment covers: 1, 6, 12.
+  int get months {
+    final count = billingIntervalCount <= 0 ? 1 : billingIntervalCount;
+    return billingInterval == 'year' ? 12 * count : count;
+  }
+
+  /// The plan that is billed every month.
+  bool get isMonthly => months == 1;
+
+  /// How much less than paying [monthly] for the same months, in whole
+  /// percent (e.g. 18 for $34.50 against 6 × $6.99), or null when there is
+  /// no saving. Shown at the top of the Six-Month and Yearly cards.
+  int? savingsAgainst(PlanModel? monthly) {
+    if (monthly == null || isMonthly || monthly.price <= 0) return null;
+    final full = monthly.price * months;
+    final percent = ((1 - price / full) * 100).round();
+    return percent > 0 ? percent : null;
+  }
+
+  /// The Monthly plan among [plans], if there is one.
+  static PlanModel? monthlyIn(Iterable<PlanModel> plans) {
+    for (final plan in plans) {
+      if (plan.isMonthly) return plan;
+    }
+    return null;
+  }
+
+  /// The points on this plan's card (client, Dec 2026): the Monthly plan
+  /// lists its limits and features; the longer plans only say they are the
+  /// same, since their saving is shown at the top.
+  List<String> cardFeatures(PaidLimits? limits) => isMonthly
+      ? [...?limits?.features, ...features]
+      : const ['Same features as the Monthly Plan'];
+
   /// The renewal period for the auto-renew notice: "month", "6 months",
   /// "year".
   String get renewalPeriod {

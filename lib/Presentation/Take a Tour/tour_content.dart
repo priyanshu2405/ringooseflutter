@@ -73,22 +73,25 @@ final String _timerUnit = Platform.isIOS ? 'seconds' : 'minutes';
 
 /// [whatsapp]: WhatsApp alerts are switched on (see
 /// [HiveService.whatsappOffered]); until then the tour leaves it out.
-List<TourBlock> _surpriseBlocks(bool whatsapp) => [
+List<TourBlock> _surpriseBlocks(bool whatsapp, bool android) => [
   TourBlock.paragraph(
     'The Ringaroos App then automatically sends the following to your '
     'Emergency Contacts, by ${whatsapp ? 'email, text or WhatsApp' : 'email or text or both'} '
-    '- the ways each contact has confirmed and your plan includes:',
+    '- the ways you chose for each contact and your plan includes:',
   ),
   TourBlock.bullet('The 3 pictures or the video'),
   TourBlock.bullet('Your approximate location, with a map'),
   TourBlock.bullet('Your Custom Message'),
   TourBlock.bullet('The time and date the pictures / video were taken'),
   TourBlock.bullet(
-    'A link to follow your live location, if you chose to share it',
+    'A link to follow your live location (unless you turned it off)',
   ),
   TourBlock.paragraph(
-    'You’re then taken back to the main screen, while a pop-up message '
-    'appears saying, “Message Sent”',
+    android
+        ? '“Message Sent” then shows for a few seconds, and Ringaroos closes '
+              'to the background, so nothing is left on your screen.'
+        : '“Message Sent” then shows for a few seconds, and you’re back on '
+              'the main screen.',
   ),
   TourBlock.paragraph(
     'Sharing your live location? It stops by itself after the time you '
@@ -121,10 +124,17 @@ const List<TourBlock> _cameraBlocks = [
 ];
 
 /// The tour pages, in order. The number of page dots follows this list.
-List<TourContent> get tourPages =>
-    buildTourPages(whatsapp: HiveService.whatsappOffered);
+List<TourContent> get tourPages => buildTourPages(
+  whatsapp: HiveService.whatsappOffered,
+  android: !Platform.isIOS,
+);
 
-List<TourContent> buildTourPages({required bool whatsapp}) => [
+/// [android]: Android-only parts (Show Calls Full Screen, closing to the
+/// background); iPhone users get the iPhone way instead.
+List<TourContent> buildTourPages({
+  required bool whatsapp,
+  bool android = true,
+}) => [
   const TourContent(
     image: Assets.icPngTour1,
     title: 'ABOUT RINGAROOS APP',
@@ -193,12 +203,14 @@ List<TourContent> buildTourPages({required bool whatsapp}) => [
         '${whatsapp ? 'email, text, WhatsApp or a mix' : 'email, text or both'}',
       ),
       TourBlock.bullet(
-        'Each contact gets a confirmation link. Messages only reach them '
-        'the ways they’ve confirmed - ask them to tap “Confirm”',
+        'Phone numbers must be from the same country as your own number. '
+        'Your contacts don’t need to confirm anything.',
       ),
       TourBlock.bullet(
-        'Free Trial: email only. Paid plan: text and email, up to your '
-        'plan’s monthly limit',
+        'Free Trial: email only. Paid plan: '
+        '${whatsapp ? 'text, email and WhatsApp' : 'text and email'}, up to '
+        'your plan’s monthly limits, which start again on your plan’s '
+        'renewal day each month',
       ),
       TourBlock.paragraph(
         'Note: We suggest that you advise your Emergency Contact/s to expect '
@@ -226,10 +238,31 @@ List<TourContent> buildTourPages({required bool whatsapp}) => [
       TourBlock.bullet('Pick the ringtone for the Fake Call and Fake Alarm.'),
       TourBlock.heading('D. Live Location:'),
       TourBlock.bullet(
-        'Choose whether your contacts can also follow your live location '
-        'when you send a message. You can change it on the main screen '
-        'before each call, and pick for how long (15 minutes to 12 hours).',
+        'Your contacts can follow your live location from the first '
+        'message. It’s on unless you turn it off - here or on the main '
+        'screen before each call - and you pick for how long (15 minutes '
+        'to 12 hours).',
       ),
+      TourBlock.heading('E. Alarm & Event Names:'),
+      TourBlock.bullet(
+        'Pick what the Fake Alarm and the Fake Event reminder say, or let '
+        'Ringaroos use a different one each time.',
+      ),
+      if (android) ...[
+        TourBlock.heading('F. Show Calls Full Screen:'),
+        TourBlock.bullet(
+          'Turn it on so the Fake Call and Fake Alarm fill the screen, and '
+          'the Fake Event reminder stays on screen, even while you’re using '
+          'your phone.',
+        ),
+      ] else ...[
+        TourBlock.heading('F. iPhone notifications:'),
+        TourBlock.bullet(
+          'In your iPhone’s Settings → Notifications → Ringaroos, allow '
+          'notifications and sounds, and set Banner Style to “Persistent” so '
+          'the Fake Event reminder stays on screen until you tap it.',
+        ),
+      ],
     ],
   ),
   const TourContent(
@@ -269,7 +302,7 @@ List<TourContent> buildTourPages({required bool whatsapp}) => [
     image: Assets.icPngTour6,
     title: 'SURPRISE!',
     blocks: [
-      ..._surpriseBlocks(whatsapp),
+      ..._surpriseBlocks(whatsapp, android),
       TourBlock.centeredHeading('That’s it! Simple, isn’t it?'),
       _dataNote,
     ],
@@ -319,11 +352,13 @@ List<TourContent> buildTourPages({required bool whatsapp}) => [
         'Timer” and “Confirm”',
       ),
       const TourBlock.heading('App rings at scheduled time'),
-      const TourBlock.paragraph(
+      TourBlock.paragraph(
         'Note: Once the Fake Call is scheduled, the main screen shows when '
-        'it will ring, with a “Cancel Scheduled Call” button if you no '
-        'longer need it. Continue using your device as needed, or lock it - '
-        'the Fake Call still rings on time.',
+        'it will ring (“Call scheduled for 5:51 PM”), with a “Cancel” '
+        'button if you no longer need it. '
+        '${android ? 'Ringaroos then closes to the background. ' : ''}'
+        'Continue using your device as needed, or lock it - the Fake Call '
+        'still rings on time.',
       ),
       const TourBlock.heading(
         'When scheduled fake Call rings, pretend to answer',
@@ -334,9 +369,9 @@ List<TourContent> buildTourPages({required bool whatsapp}) => [
   TourContent(
     image: Assets.icPngTour12,
     title: 'SURPRISE!',
-    blocks: [..._surpriseBlocks(whatsapp), _dataNote],
+    blocks: [..._surpriseBlocks(whatsapp, android), _dataNote],
   ),
-  const TourContent(
+  TourContent(
     image: Assets.icPngTour8,
     title: 'OPTION 3:\nFAKE ALARM OR FAKE EVENT',
     blocks: [
@@ -345,10 +380,11 @@ List<TourContent> buildTourPages({required bool whatsapp}) => [
         '“Event” at the top of the main screen instead. Both work right '
         'away or with the timer, just like the Fake Call.',
       ),
-      TourBlock.heading('Fake Alarm: “Ring Now” or “Set Alarm Timer”'),
+      TourBlock.heading('Fake Alarm: “Alarm Now” or “Set Alarm Timer”'),
       TourBlock.bullet(
-        'Your phone rings like an alarm clock, with the time and “Wake up” '
-        'on the screen',
+        'Your phone rings like an alarm clock, with the time and the '
+        'alarm’s name on the screen (“Wake up”, or your own in Settings → '
+        'Alarm & Event Names)',
       ),
       TourBlock.bullet(
         'Tap “Snooze” or “Dismiss” - either one starts the camera and sends '
@@ -356,8 +392,9 @@ List<TourContent> buildTourPages({required bool whatsapp}) => [
       ),
       TourBlock.heading('Fake Event: “Notify Now” or “Set Event Timer”'),
       TourBlock.bullet(
-        'A normal reminder pops up with your phone’s notification sound: '
-        '“Team Meeting - Starts in 5 minutes”',
+        'A normal-looking reminder pops up with a sound: “Team Meeting - '
+        'Starts in 5 minutes”, or your own text. '
+        '${android ? 'With “Show Calls Full Screen” on, it stays at the top of the screen until you tap or swipe it.' : 'With Banner Style set to “Persistent”, it stays at the top of the screen until you tap it.'}',
       ),
       TourBlock.bullet(
         'Tap the reminder - the camera starts and the message is sent',

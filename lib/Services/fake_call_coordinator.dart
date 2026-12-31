@@ -235,7 +235,7 @@ class FakeCallCoordinator with WidgetsBindingObserver {
     await _setScheduled(null, null);
   }
 
-  /// Starts [kind] at once ("Call Now" / "Ring Now" / "Notify Now"): the
+  /// Starts [kind] at once ("Call Now" / "Alarm Now" / "Notify Now"): the
   /// incoming-call or alarm screen, or the event reminder notification
   /// (then the app goes to the background, Android).
   /// Leaves any scheduled call untouched. [fakeCallId] is the server id from

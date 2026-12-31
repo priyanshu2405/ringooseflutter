@@ -26,6 +26,8 @@ workflows:
         OWN_BUNDLE_ID: com.ringaroos.app        # change here AND below if Apple says it's taken
         OWN_APPLE_ID: "6835741968"              # App Store Connect > the app > App Information > Apple ID
         OWN_VERSION: 2.4.0
+        # "true" once the App ID has Time Sensitive Notifications (see above).
+        TIME_SENSITIVE_NOTIFICATIONS: "false"
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.ringaroos.app    # the same as OWN_BUNDLE_ID
@@ -51,6 +53,19 @@ workflows:
             -e "s/PRODUCT_BUNDLE_IDENTIFIER = app\.ringaroos;/PRODUCT_BUNDLE_IDENTIFIER = $OWN_BUNDLE_ID;/" \
             ios/Runner.xcodeproj/project.pbxproj
           grep -c "PRODUCT_BUNDLE_IDENTIFIER = $OWN_BUNDLE_ID;" ios/Runner.xcodeproj/project.pbxproj
+      - name: Time-sensitive event reminders (optional)
+        # On iPhone the fake event reminder breaks through Focus / Do Not
+        # Disturb only with Apple's "Time Sensitive Notifications"
+        # capability. Turn it on for the App ID first, let Codemagic make a
+        # new profile, then set TIME_SENSITIVE_NOTIFICATIONS=true (see
+        # TESTFLIGHT-OWN-ACCOUNT.md). Off, the build is exactly as before.
+        script: |
+          if [ "${TIME_SENSITIVE_NOTIFICATIONS:-false}" = "true" ]; then
+            /usr/libexec/PlistBuddy -c "Add :com.apple.developer.usernotifications.time-sensitive bool true" ios/Runner/Runner.entitlements
+            echo "Time-sensitive notifications: on"
+          else
+            echo "Time-sensitive notifications: off"
+          fi
       - name: Use the signing profiles Codemagic fetched
         script: xcode-project use-profiles
       - name: Get packages
@@ -143,6 +158,19 @@ workflows:
           if ! grep -q "<string>app.ringaroos</string>" ios/Runner/GoogleService-Info.plist; then
             echo "GoogleService-Info.plist is for a different bundle ID; it must be app.ringaroos."
             exit 1
+          fi
+      - name: Time-sensitive event reminders (optional)
+        # On iPhone the fake event reminder breaks through Focus / Do Not
+        # Disturb only with Apple's "Time Sensitive Notifications"
+        # capability. Turn it on for the App ID first, let Codemagic make a
+        # new profile, then set TIME_SENSITIVE_NOTIFICATIONS=true (see
+        # TESTFLIGHT-OWN-ACCOUNT.md). Off, the build is exactly as before.
+        script: |
+          if [ "${TIME_SENSITIVE_NOTIFICATIONS:-false}" = "true" ]; then
+            /usr/libexec/PlistBuddy -c "Add :com.apple.developer.usernotifications.time-sensitive bool true" ios/Runner/Runner.entitlements
+            echo "Time-sensitive notifications: on"
+          else
+            echo "Time-sensitive notifications: off"
           fi
       - name: Use the signing profiles Codemagic fetched
         script: xcode-project use-profiles
